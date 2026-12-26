@@ -71,8 +71,13 @@ persistent storage with TTL bumps on write.
   not a 0/1-element vec.
 - `apps/stellar` — `GET /stellar/health/`, `GET /stellar/projection/`,
   `GET /stellar/escrow/<id>/`, and `manage.py sync_stellar`.
-  Projections are computed from RPC events on demand (not yet persisted
-  to models). Event fetching paginates RPC cursors
+  Projections persist to `StellarListing`/`StellarEscrow` models with a
+  `SyncState` ledger cursor: each sync folds new events in one DB
+  transaction (seed from DB → apply → upsert → advance cursor), so
+  re-runs are idempotent. The home page reads the DB first and falls
+  back to a live paginated fetch when nothing is synced yet. Schedule
+  `python manage.py sync_stellar` with your cron/timer of choice.
+  Event fetching paginates RPC cursors
   (`rpc_contract_events_paginated`): a single `get_events` call only
   scans a bounded window and returns empty pages for sparse contracts
   while the cursor advances, so the loop walks until the cursor reaches
@@ -126,11 +131,11 @@ The script builds, deploys, initialises (owner/treasury = deployer,
   *address* interface (one-shot `set_dispute_board`). Full DAO/board
   contracts are future work; fund-moving dispute resolution must only be
   wired to a contract that itself enforces panel rules.
-- Indexer projections are computed on demand, not persisted/scheduled yet.
+- Projections persist via `sync_stellar`; keeping them fresh depends on
+  whatever schedules the command (cron / Render Cron / systemd timer).
 - Persistent-storage TTLs are bumped on write (10k ledgers ≈ 1.4 days at
   ~5s/ledger) — sufficient for the demo; production needs a renewal policy.
-- Home-page projection walks every RPC event page on each request
-  (~seconds when cold); persist/caching projections (models +
-  scheduled `sync_stellar`) is the next step. Quote purchases
+- Before the first sync, the home page falls back to walking every RPC
+  event page per request (~seconds when cold). Quote purchases
   (`purchase_with_quote`) are contract-supported but not yet in the UI
   (they need seller + buyer co-signatures).

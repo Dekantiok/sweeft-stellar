@@ -17,6 +17,8 @@
 
 {% if error %}
   <div class="card" style="margin-bottom:20px"><p class="text-sm">Could not load chain data: <span class="mono">{{ error }}</span></p></div>
+{% elif synced_ledger %}
+  <p class="text-sm text-muted" style="margin-bottom:16px">Synced from Soroban events through ledger {{ synced_ledger }} (<span class="mono">manage.py sync_stellar</span>).</p>
 {% endif %}
 
 <h2 class="text-xl font-semibold" style="margin-bottom:14px">Listings</h2>

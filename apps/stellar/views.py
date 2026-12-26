@@ -167,9 +167,68 @@ def _simulate(source, function_name, args, cfg):
     return _normalize(simulate_read(source, function_name, args, config=cfg))
 
 
+def _db_projection():
+    """DB-backed projection rows, or None when nothing is synced yet."""
+    from django.db import OperationalError
+
+    from .models import StellarEscrow, StellarListing, SyncState
+
+    try:
+        listing_rows = list(StellarListing.objects.all())
+        escrow_rows = list(StellarEscrow.objects.all())
+        synced_ledger = SyncState.get_solo().last_ledger or None
+    except OperationalError:
+        return None
+    if not listing_rows and not escrow_rows:
+        return None
+    listings = [
+        {
+            "id": row.external_id,
+            "seller": row.seller,
+            "seller_short": _short(row.seller),
+            "price": row.price,
+            "price_xlm": _fmt_xlm(row.price),
+            "quantity": row.quantity,
+            "quantity_remaining": row.quantity_remaining,
+            "status": row.status,
+        }
+        for row in sorted(listing_rows, key=lambda r: r.external_id, reverse=True)
+    ]
+    escrows = [
+        {
+            "id": row.external_id,
+            "buyer": row.buyer,
+            "buyer_short": _short(row.buyer),
+            "seller": row.seller,
+            "seller_short": _short(row.seller),
+            "amount": row.amount,
+            "amount_xlm": _fmt_xlm(row.amount),
+            "status": row.status,
+        }
+        for row in sorted(escrow_rows, key=lambda r: r.external_id, reverse=True)
+    ]
+    return listings, escrows, synced_ledger
+
+
 def home_page(request):
     cfg = get_config()
     listings, escrows, error = [], [], None
+    synced_ledger = None
+    db_projection = _db_projection()
+    if db_projection is not None:
+        listings, escrows, synced_ledger = db_projection
+        return render(
+            request,
+            "stellar/home.html",
+            {
+                "listings": listings,
+                "escrows": escrows,
+                "error": None,
+                "synced_ledger": synced_ledger,
+                "network": cfg.network,
+                "contract_id": cfg.sweeft_core_contract_id,
+            },
+        )
     try:
         start = int(request.GET.get("start_ledger") or _default_start_ledger(cfg))
         events = rpc_contract_events_paginated(start_ledger=start, config=cfg)
@@ -200,6 +259,7 @@ def home_page(request):
             "listings": listings,
             "escrows": escrows,
             "error": error,
+            "synced_ledger": synced_ledger,
             "network": cfg.network,
             "contract_id": cfg.sweeft_core_contract_id,
         },

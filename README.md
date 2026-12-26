@@ -64,6 +64,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env        # contract ids + STELLAR_* settings pre-filled
 python manage.py migrate    # PostgreSQL (see config/settings/development.py)
+python manage.py sync_stellar   # fold Soroban events into DB projections (re-run / schedule for freshness)
 python manage.py runserver
 ```
 

@@ -4,7 +4,7 @@ import json
 import os
 from unittest import mock
 
-from django.test import Client, SimpleTestCase
+from django.test import Client, SimpleTestCase, TestCase
 
 SELLER = "GDX3MRH4MGHTF4STPP7K5LPQFK4WSVTDBRD7TBRL6WQLTUPFTEEVJTED"
 
@@ -69,7 +69,9 @@ class StellarEscrowReadTests(SimpleTestCase):
         self.assertEqual(resp.json()["escrow"]["status"], "Completed")
 
 
-class UiPageTests(SimpleTestCase):
+class UiPageTests(TestCase):
+    # TestCase (not SimpleTestCase): the home view checks the DB projection
+    # first and falls back to live RPC when it is empty.
     def test_home_renders_empty_state(self):
         with mock.patch(
             "apps.stellar.views.rpc_health",
@@ -136,6 +138,98 @@ class PrepareSubmitApiTests(SimpleTestCase):
             )
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["hash"], "abc123")
+
+
+class SyncPersistenceTests(TestCase):
+    """sync_projection folds encoded RPC events into DB rows idempotently."""
+
+    @staticmethod
+    def _event(ledger, topics, value):
+        from types import SimpleNamespace
+
+        from stellar_sdk.scval import to_symbol, to_uint32
+
+        encoded_topics = []
+        for topic in topics:
+            sv = to_symbol(topic) if isinstance(topic, str) else to_uint32(topic)
+            encoded_topics.append(sv.to_xdr())
+        return SimpleNamespace(
+            ledger=ledger,
+            topic=encoded_topics,
+            value=value.to_xdr(),
+            transaction_hash="deadbeef",
+            contract_id="CAORKYNZNN7W7I7JW4U2IOMBCOAIFX7KT6XWO7CR6MFEJ65IKBWW4XNW",
+            id=f"{ledger}-0",
+        )
+
+    def _events(self):
+        from stellar_sdk.scval import to_address, to_int128, to_uint32, to_vec
+
+        buyer = "GAYA64S7WRLQVV7VNMKGFYQFSVTCNNDPODSTTKIHLKHKN7P2HA2MMI54"
+        return [
+            self._event(
+                100, ["lst_new", 0],
+                to_vec([to_address(SELLER), to_int128(10000000), to_uint32(5)]),
+            ),
+            self._event(
+                101, ["esc_new", 0],
+                to_vec([to_address(buyer), to_address(SELLER), to_int128(10000000)]),
+            ),
+            self._event(
+                102, ["lst_buy", 0, 0],
+                to_vec([to_address(buyer), to_address(SELLER)]),
+            ),
+            self._event(
+                103, ["released", 0],
+                to_vec([to_address(SELLER), to_int128(10000000)]),
+            ),
+        ]
+
+    def test_sync_persists_and_cursor_prevents_double_apply(self):
+        from apps.stellar.models import StellarEscrow, StellarListing, SyncState
+        from apps.stellar.sync import sync_projection
+
+        with mock.patch(
+            "apps.stellar.sync.rpc_contract_events_paginated", return_value=self._events()
+        ), mock.patch(
+            "apps.stellar.sync.rpc_health",
+            return_value={"status": "healthy", "latest_ledger": 200, "oldest_ledger": 1},
+        ):
+            summary = sync_projection()
+            self.assertEqual(summary["events"], 4)
+            self.assertEqual(summary["cursor"], 103)
+            # Second run (mock now returns nothing new) must not change rows.
+            with mock.patch(
+                "apps.stellar.sync.rpc_contract_events_paginated", return_value=[]
+            ):
+                sync_projection()
+
+        listing = StellarListing.objects.get(external_id=0)
+        self.assertEqual(listing.quantity_remaining, 4)
+        self.assertEqual(listing.escrow_ids, [0])
+        escrow = StellarEscrow.objects.get(external_id=0)
+        self.assertEqual(escrow.status, "Completed")
+        self.assertEqual(SyncState.get_solo().last_ledger, 103)
+
+    def test_home_reads_from_db_once_synced(self):
+        from apps.stellar.models import StellarListing, SyncState
+        from apps.stellar.sync import sync_projection
+
+        StellarListing.objects.create(
+            external_id=7, seller=SELLER, price=20000000, quantity=3,
+            quantity_remaining=3, status="Active",
+        )
+        state = SyncState.get_solo()
+        state.last_ledger = 555
+        state.save()
+        with mock.patch(
+            "apps.stellar.views.rpc_contract_events_paginated",
+            side_effect=AssertionError("home must not fetch events when DB is populated"),
+        ):
+            resp = Client().get("/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Listing #7")
+        self.assertContains(resp, "ledger 555")
 
 
 class ArgEncodingTests(SimpleTestCase):
