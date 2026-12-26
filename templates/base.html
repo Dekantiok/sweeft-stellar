@@ -1,0 +1,256 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>{% block title %}Sweeft: Post-Quantum Commerce on QoreChain{% endblock %}</title>
+    <meta name="description" content="Sweeft: a commerce and trust ecosystem on QoreChain. Marketplace, escrow, oracle, disputes, DAO and AI, all settling with post-quantum signatures.">
+    <script src="{% static 'js/htmx.min.js' %}" defer></script>
+    <script src="{% static 'js/sweeft-wallet.js' %}"></script>
+    <script nonce="{{ csp_nonce }}">window.SWEEFT_WALLET_ADDRESS = "{{ wallet_account|escapejs }}"; window.SWEEFT_WALLET_QOR = "{{ wallet_qor|escapejs }}";</script>
+    <link rel="stylesheet" href="{% static 'css/sweeft.css' %}">
+    <link rel="icon" type="image/png" href="{% static 'Logo/sweeft-logo.png' %}">
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="h-full overflow-x-hidden bg-black text-ink antialiased font-sans">
+    <nav class="glass-nav sticky top-0 z-40">
+        <div class="mx-auto max-w-[1120px] px-4 lg:px-6">
+            <div class="flex h-16 items-center justify-between gap-4">
+                <a href="/" class="flex items-center gap-2.5 shrink-0">
+                    <img src="{% static 'Logo/sweeft-logo.png' %}" alt="Sweeft logo" width="36" height="36" class="h-9 w-9 object-contain">
+                    <span class="font-sans text-[19px] font-bold uppercase tracking-[0.22em] leading-none">Sweeft</span>
+                    <span class="hidden sm:inline text-[11px] text-muted leading-none self-center">POST-QUANTUM COMMERCE</span>
+                </a>
+                <div class="hidden md:flex items-center gap-5 text-[13px]">
+                    <a href="/marketplace/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">Marketplace</a>
+                    {% if wallet_account %}
+                    <a href="/escrow/new/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">New escrow</a>
+                    <a href="/#ai-assistant" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">AI Assistant</a>
+                    {% endif %}
+                    {% if is_staked_resolver %}
+                    <a href="/dashboard/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">Dashboard</a>
+                    <a href="/disputes/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">Disputes</a>
+                    <a href="/oracle/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">Oracle</a>
+                    <a href="/governance/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">Governance</a>
+                    {% endif %}
+                    {% if is_logistics_provider %}
+                    <a href="/logistics/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">Logistics</a>
+                    {% endif %}
+                    <a href="/security/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">Security</a>
+                    <a href="/drill/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">Attack drill</a>
+                    <a href="/verify/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">Verify</a>
+                    <a href="/integrate/" class="text-ink underline decoration-line underline-offset-[5px] hover:decoration-accent transition-colors">Integrate</a>
+                </div>
+                <div id="connect-toast" class="hidden fixed right-4 top-20 z-50 max-w-xs rounded-xl border border-line bg-black/85 p-3 text-xs leading-relaxed text-muted shadow-xl" style="display:none"></div>
+                <div class="flex items-center gap-3">
+                    {% if wallet_account %}
+                    <div class="relative">
+                        <button id="account-menu-button" data-toggle-target="account-menu"
+                                class="flex items-center gap-2 rounded-full border border-ink bg-black/60 px-3 py-1.5 text-[13px] hover:bg-hover transition-colors">
+                            <span class="h-1.5 w-1.5 rounded-full bg-up"></span>
+                            <span id="wallet-short" class="max-w-[9rem] truncate">{{ wallet_short }}</span>
+                        </button>
+                        <div id="account-menu" class="glass hidden absolute right-0 mt-2 w-80 rounded-2xl p-3 z-50">
+                            <div class="px-1 text-[11px] uppercase tracking-wider text-muted mb-2">
+                                Connected with {{ wallet_method|default:"wallet"|upper }}
+                            </div>
+                            <div class="rounded-xl bg-wash px-3 py-2 mb-2">
+                                <div class="hash text-[11px] text-ink break-all" id="wallet-address">{{ wallet_qor }}</div>
+                                <div class="hash text-[10px] text-muted break-all mt-1">{{ wallet_account }}</div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 text-[13px]">
+                                <a href="/dashboard/?address={{ wallet_account }}" class="rounded-xl border border-control px-3 py-2 text-center hover:bg-hover transition-colors">My activity</a>
+                                <a href="https://explore.qore.network/account/{{ wallet_qor }}" target="_blank" class="rounded-xl border border-control px-3 py-2 text-center hover:bg-hover transition-colors">Explorer</a>
+                                <button id="copy-address" class="rounded-xl border border-control px-3 py-2 hover:bg-hover transition-colors">Copy address</button>
+                                <button id="disconnect-wallet" class="rounded-xl border border-down px-3 py-2 text-down hover:bg-[rgba(192,38,58,0.05)] transition-colors">Disconnect</button>
+                            </div>
+
+                            <div class="mt-3 border-t border-line pt-3">
+                                <div class="flex items-center justify-between px-1">
+                                    <span class="text-[11px] uppercase tracking-wider text-muted">AI assistant budget</span>
+                                    {% if ai_mandate %}<span class="text-[10px] uppercase tracking-wider text-ink">{{ ai_mandate.state }}</span>{% endif %}
+                                </div>
+                                {% if ai_mandate %}
+                                <p class="mt-2 px-1 text-[12px] leading-[18px] text-muted">
+                                    Per transaction <strong class="text-ink">{{ ai_mandate.per_tx_qor }} QOR</strong><br>
+                                    Daily <strong class="text-ink">{{ ai_mandate.daily_qor }} QOR</strong> · Spent today <strong class="text-ink">{{ ai_daily_spent_qor|floatformat:4 }} QOR</strong><br>
+                                    Expires {{ ai_mandate.expires_at|date:"M d, Y" }}
+                                </p>
+                                <div class="mt-2 grid grid-cols-2 gap-2 text-[13px]">
+                                    {% if ai_mandate.state == 'paused' %}
+                                    <button class="mandate-action rounded-xl border border-control px-3 py-2 hover:bg-hover transition-colors" data-id="{{ ai_mandate.pk }}" data-action="resume">Resume</button>
+                                    {% else %}
+                                    <button class="mandate-action rounded-xl border border-control px-3 py-2 hover:bg-hover transition-colors" data-id="{{ ai_mandate.pk }}" data-action="pause">Pause</button>
+                                    {% endif %}
+                                    <button class="mandate-action rounded-xl border border-control px-3 py-2 hover:bg-hover transition-colors" data-id="{{ ai_mandate.pk }}" data-action="revoke">Revoke</button>
+                                </div>
+                                {% endif %}
+                                <form id="mandate-form" class="mt-3 grid gap-2 text-[13px]">
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <div>
+                                            <label class="label" for="m-pertx">Per tx QOR</label>
+                                            <input id="m-pertx" name="per_tx_qor" type="number" step="0.01" min="0.01" required class="input input-sm">
+                                        </div>
+                                        <div>
+                                            <label class="label" for="m-daily">Daily QOR</label>
+                                            <input id="m-daily" name="daily_qor" type="number" step="0.01" min="0.01" required class="input input-sm">
+                                        </div>
+                                        <div>
+                                            <label class="label" for="m-days">Days</label>
+                                            <input id="m-days" name="days" type="number" min="1" max="90" value="7" required class="input input-sm">
+                                        </div>
+                                    </div>
+                                    <label class="flex items-center gap-2 text-[11px] text-muted"><input type="checkbox" name="autopilot_allowed" value="on" class="accent-white"> Allow Autopilot execution</label>
+                                    <button type="submit" class="btn btn-sm w-full">{% if ai_mandate %}Update budget{% else %}Set AI budget{% endif %}</button>
+                                    <p id="mandate-status" class="text-[11px] text-muted">The AI refuses purchases above this budget. Setting a new one pauses the old one.</p>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    {% else %}
+                    <button id="connect-wallet" class="btn connect-btn">
+                        Connect wallet
+                    </button>
+                    {% endif %}
+                    {% block nav_actions %}{% endblock %}
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    {% if messages %}
+    <div class="mx-auto max-w-[1120px] px-4 lg:px-6 mt-4">
+        {% for message in messages %}
+        <div class="rounded-xl border px-4 py-3 text-sm mb-2
+            {% if message.tags == 'error' %}border-down bg-[rgba(192,38,58,0.05)] text-down
+            {% elif message.tags == 'success' %}border-up bg-[rgba(11,125,79,0.05)] text-up
+            {% else %}border-line bg-wash text-muted{% endif %}">
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <main class="mx-auto max-w-[1120px] px-4 lg:px-6 py-10 pb-24 md:pb-10">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="border-t border-line">
+        <div class="mx-auto max-w-[1120px] px-4 lg:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-[13px] text-muted">
+            <p>Sweeft: decentralized commerce with post-quantum escrow, built on QoreChain.</p>
+            <p>Testnet only. Test tokens have no value.</p>
+        </div>
+    </footer>
+
+    {# Mobile bottom tabs #}
+    <div id="mobile-tabs" class="glass-nav grid grid-cols-4 md:hidden" role="group" aria-label="Sections">
+        <a href="/marketplace/" class="flex h-[52px] flex-col items-center justify-center gap-1 text-[12px] text-muted">
+            <span aria-hidden class="text-[15px] leading-none">▤</span>Market
+        </a>
+        <a href="/escrow/new/" class="flex h-[52px] flex-col items-center justify-center gap-1 text-[12px] text-muted">
+            <span aria-hidden class="text-[15px] leading-none">▣</span>Escrow
+        </a>
+        <a href="/#ai-assistant" class="flex h-[52px] flex-col items-center justify-center gap-1 text-[12px] text-muted">
+            <span aria-hidden class="text-[15px] leading-none">✦</span>AI
+        </a>
+        <a href="/security/" class="flex h-[52px] flex-col items-center justify-center gap-1 text-[12px] text-muted">
+            <span aria-hidden class="text-[15px] leading-none">⬢</span>Security
+        </a>
+    </div>
+
+    {% block extra_scripts %}{% endblock %}
+    <script nonce="{{ csp_nonce }}">
+    (function () {
+        document.querySelectorAll("[data-toggle-target]").forEach(function (button) {
+            button.addEventListener("click", function () {
+                var el = document.getElementById(button.dataset.toggleTarget);
+                if (!el) return;
+                var hiddenNow = el.classList.contains("hidden") || el.style.display === "none";
+                if (button.hasAttribute("data-toggle-display")) {
+                    el.style.display = hiddenNow ? "block" : "none";
+                } else {
+                    el.classList.toggle("hidden");
+                }
+            });
+        });
+        // AI mandate (budget) controls in the wallet menu
+        var csrfToken = document.querySelector('meta[name="csrf-token"]');
+        var mandateForm = document.getElementById("mandate-form");
+        var mandateStatus = document.getElementById("mandate-status");
+        if (mandateForm) {
+            mandateForm.addEventListener("submit", async function (event) {
+                event.preventDefault();
+                mandateStatus.textContent = "Activating";
+                try {
+                    var result = await fetch("/api/ai/mandate/", {
+                        method: "POST",
+                        headers: { "X-CSRFToken": csrfToken.content },
+                        body: new URLSearchParams(new FormData(mandateForm)),
+                    }).then(function (r) { return r.json(); });
+                    if (result.error) throw new Error(result.error);
+                    mandateStatus.textContent = "Budget active: " + result.per_tx_qor + " QOR per tx, " + result.daily_qor + " QOR daily.";
+                    setTimeout(function () { location.reload(); }, 1200);
+                } catch (err) {
+                    mandateStatus.textContent = "Budget failed: " + (err.message || err);
+                }
+            });
+        }
+        document.querySelectorAll(".mandate-action").forEach(function (button) {
+            button.addEventListener("click", async function () {
+                if (!window.confirm("Are you sure you want to " + button.dataset.action + " this budget?")) return;
+                try {
+                    var result = await fetch("/api/ai/mandate/" + button.dataset.id + "/" + button.dataset.action + "/", {
+                        method: "POST",
+                        headers: { "X-CSRFToken": csrfToken.content },
+                    }).then(function (r) { return r.json(); });
+                    if (result.error) throw new Error(result.error);
+                    location.reload();
+                } catch (err) {
+                    alert("Action failed: " + (err.message || err));
+                }
+            });
+        });
+
+        var connect = document.getElementById("connect-wallet");
+        function connectSpinner(button, label) {
+            button.classList.add("connecting");
+            button.disabled = true;
+            if (label) button.dataset.originalText = button.textContent;
+            button.textContent = label;
+        }
+        function connectStop(button) {
+            button.classList.remove("connecting");
+            button.disabled = false;
+        }
+        var connectToast = document.getElementById("connect-toast");
+        function connectStatus(html) {
+            if (connectToast) { connectToast.innerHTML = html; connectToast.style.display = html ? "block" : "none"; }
+        }
+        if (connect && window.SweeftWallet) connect.addEventListener("click", async function () {
+            var modalEl = document.getElementById("wallet-modal");
+            if (modalEl) modalEl.style.display = "none";
+            connectSpinner(connect, "Connecting…");
+            try { await window.SweeftWallet.connectQorex(); connectStop(connect); }
+            catch (err) { connectStop(connect); connectStatus('<span style="color:#fda4af">' + ((err && err.message) || err) + "</span>"); }
+        });
+        var copy = document.getElementById("copy-address");
+        if (copy && window.SweeftWallet) copy.addEventListener("click", function () { SweeftWallet.copyAddress(); });
+        var disconnect = document.getElementById("disconnect-wallet");
+        if (disconnect && window.SweeftWallet) disconnect.addEventListener("click", function () { SweeftWallet.disconnect(); });
+
+        document.body.addEventListener("htmx:afterRequest", function (event) {
+            var elt = event.detail && event.detail.elt;
+            if (!elt) return;
+            if (event.detail.successful && elt.hasAttribute("data-reload-on-success")) {
+                location.reload();
+            }
+            if (elt.hasAttribute("data-alert-response")) {
+                alert(event.detail.xhr.responseText);
+            }
+        });
+    })();
+    </script>
+</body>
+</html>

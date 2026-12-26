@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+db.sqlite3
+
+# Django
+staticfiles/
+media/
+
+# Soroban (Rust)
+contracts/soroban/target/
+contracts/soroban/**/target/
+
+# Foundry
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+
+# Node
+node_modules/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Test artifacts
+.pytest_cache/
+.coverage
+
+# Local secrets — never commit
+.env
+*.pem
+*.key
+static/js/ethers.test.min.js
+
+# Packages build artifacts
+packages/contracts/out/
+packages/contracts/cache/
+packages/contracts/broadcast/
+cache/

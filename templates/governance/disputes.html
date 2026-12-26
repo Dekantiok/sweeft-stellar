@@ -1,0 +1,338 @@
+{% extends "base.html" %}
+
+{% block title %}Dispute Board: Sweeft{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+    <div>
+        <h1 class="font-serif text-[28px] leading-[1.1] lg:text-[34px]">Dispute Board</h1>
+        <p class="mt-1 max-w-3xl text-sm text-muted">
+            Resolvers stake into a pool. After a dispute's join window, anyone draws a random
+            3-resolver panel (parties, the verifier and the carrier are excluded); a 2-of-3
+            majority records a decision. Either party may appeal to a 5-resolver panel
+            (3-of-5, final) before the appeal window closes. Resolvers are paid a fixed fee
+            from the raiser bond for either outcome.
+        </p>
+    </div>
+    <button hx-post="/api/indexer/sync/" hx-swap="none"
+            data-reload-on-success
+            class="self-start rounded-lg border border-control px-4 py-2 text-sm hover:border-ink/50 hover:text-accent transition-colors">
+        ⟳ Refresh from chain
+    </button>
+</div>
+
+<!-- Board stats + staking -->
+<div class="mt-6 grid gap-4 sm:grid-cols-3">
+    <div class="rounded-xl border border-line bg-black/60 p-5">
+        <div class="text-xs uppercase tracking-wider text-muted">Reward pool</div>
+        <div class="mt-1 text-xl font-bold text-accent">
+            {{ board_state.reward_pool_qor|default:0|floatformat:4 }} QOR
+        </div>
+        <div class="mt-1 text-[11px] text-muted">
+            Fee share, slashed non-voters and forfeited appeal bonds
+        </div>
+    </div>
+    <div class="rounded-xl border border-line bg-black/60 p-5">
+        <div class="text-xs uppercase tracking-wider text-muted">Your stake</div>
+        {% if not wallet_attached %}
+        <div class="mt-1 text-xl font-bold text-muted">connect wallet</div>
+        {% elif my_stake and my_stake.stake_wei > 0 %}
+        <div class="mt-1 text-xl font-bold text-ink">{{ my_stake.stake_qor|floatformat:2 }} QOR</div>
+        <div class="mt-1 text-[11px] text-neutral-400">
+            {% if my_stake.locked_until > now_ts %}
+            Locked until a panel finishes ({{ my_stake.locked_until|date:"M d, H:i" }}).
+            {% elif my_stake.unstake_available_at > now_ts %}
+            Unstake requested. Withdrawable {{ my_stake.unstake_available_at|date:"M d, H:i" }} UTC.
+            {% else %}
+            Active in the resolver pool.
+            {% endif %}
+        </div>
+        <div class="mt-2 flex flex-wrap gap-2">
+            {% if my_stake.locked_until > now_ts %}
+            <button disabled class="cursor-not-allowed rounded border border-control px-3 py-1 text-xs text-neutral-500">Locked by a panel</button>
+            {% elif my_stake.unstake_available_at > now_ts %}
+            <button disabled class="cursor-not-allowed rounded border border-control px-3 py-1 text-xs text-neutral-500">Withdraw in {{ my_stake.unstake_available_at|date:"H:i" }}</button>
+            {% elif my_stake.unstake_available_at != 0 %}
+            <button id="withdraw-stake-button" class="rounded bg-white text-black shadow-none px-3 py-1 text-xs font-semibold hover:bg-neutral-300 transition-colors">
+                Withdraw {{ my_stake.stake_qor|floatformat:2 }} QOR
+            </button>
+            {% else %}
+            <button id="unstake-button" class="rounded border border-control px-3 py-1 text-xs text-muted hover:border-neutral-600 transition-colors">
+                Unstake (pays to your wallet)
+            </button>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="mt-1 text-xl font-bold text-muted">0 QOR</div>
+        <div class="mt-1 text-[11px] text-neutral-400">No active stake. Staking makes you eligible for panels.</div>
+        <div class="mt-2 flex flex-wrap gap-2">
+            <button id="stake-button" class="rounded bg-white text-black shadow-none px-3 py-1 text-xs font-semibold hover:bg-neutral-300 transition-colors">
+                Stake {{ board_state.min_stake_qor|default:20|floatformat:0 }} QOR
+            </button>
+            <p id="stake-status" class="mt-2 w-full break-all text-[12px] text-muted" role="status" aria-live="polite"></p>
+        </div>
+        {% endif %}
+    </div>
+    <div class="rounded-xl border border-line bg-black/60 p-5">
+        <div class="text-xs uppercase tracking-wider text-muted">Resolver pool</div>
+        <div class="mt-1 text-xl font-bold text-muted">{{ board_state.pool_size|default:0 }} resolvers in pool</div>
+        <div class="mt-1 text-[11px] text-muted">
+            Base stake {{ board_state.min_stake_qor|default:20|floatformat:0 }} QOR + 100% of the
+            escrow value · join {{ board_state.join_window|default:0 }}s ·
+            vote {{ board_state.voting_period|default:0 }}s ·
+            appeal {{ board_state.appeal_window|default:0 }}s
+        </div>
+    </div>
+</div>
+
+<!-- Disputes -->
+<div class="mt-8 space-y-4">
+    {% for dispute in disputes %}
+    <div class="rounded-xl border border-line bg-black/60 p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-3">
+                <span class="text-sm font-semibold">Dispute #{{ dispute.on_chain_id }}</span>
+                <span class="rounded-full px-2 py-0.5 text-[10px] uppercase tracking-wider
+                    {% if dispute.state == 'final' %}bg-[rgba(255,255,255,0.08)] text-accent
+                    {% elif dispute.state == 'resolved' %}bg-sky-500/10 text-sky-400
+                    {% elif dispute.state == 'appealed' %}bg-purple-500/10 text-purple-400
+                    {% else %}bg-white/5 text-neutral-300{% endif %}">
+                    {{ dispute.get_state_display }}
+                </span>
+                <span class="text-xs text-muted">
+                    escrow #{{ dispute.escrow.on_chain_id }} · {{ dispute.escrow.amount_qor }} QOR
+                </span>
+            </div>
+            <span class="text-xs text-muted">
+                {% if dispute.state == 'open' %}
+                    {% if dispute.panel_selected %}voting ends {{ dispute.voting_ends_at|date:"M d, H:i" }} UTC
+                    {% else %}join window ends {{ dispute.joining_ends_at|date:"M d, H:i" }} UTC{% endif %}
+                {% elif dispute.state == 'resolved' %}
+                    appeal window ends {{ dispute.appeal_ends_at|date:"M d, H:i" }} UTC
+                {% elif dispute.state == 'appealed' %}
+                    appeal voting ends {{ dispute.appeal_voting_ends_at|date:"M d, H:i" }} UTC
+                {% else %}
+                    settled: outcome: {{ dispute.release_to_seller|yesno:"seller paid,buyer refunded" }}
+                {% endif %}
+            </span>
+        </div>
+
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+                <div class="text-xs uppercase tracking-wider text-muted">
+                    First panel ({{ dispute.first_panel|length }}/3)
+                </div>
+                <ul class="mt-2 space-y-1 text-xs">
+                    {% for member in dispute.first_panel %}
+                    <li class="flex items-center justify-between rounded bg-wash px-3 py-1.5">
+                        <span class="hash text-muted">{{ member.participant.evm_address|truncatechars:20 }}</span>
+                        <span>
+                            {% if member.vote_release == True %}<span class="text-accent">voted: release</span>
+                            {% elif member.vote_release == False %}<span class="text-neutral-300">voted: refund</span>
+                            {% else %}<span class="text-muted">waiting</span>{% endif %}
+                            {% if member.claimed %}<span class="text-accent ml-1">· rewarded</span>{% endif %}
+                        </span>
+                    </li>
+                    {% empty %}
+                    <li class="rounded border border-dashed border-control px-3 py-2 text-center text-muted">
+                        Panel not drawn yet: anyone can draw it after the join window.
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% if dispute.appeal_panel %}
+                <div class="mt-3 text-xs uppercase tracking-wider text-muted">
+                    Appeal panel ({{ dispute.appeal_panel|length }}/5)
+                </div>
+                <ul class="mt-2 space-y-1 text-xs">
+                    {% for member in dispute.appeal_panel %}
+                    <li class="flex items-center justify-between rounded bg-wash px-3 py-1.5">
+                        <span class="hash text-muted">{{ member.participant.evm_address|truncatechars:20 }}</span>
+                        <span>
+                            {% if member.vote_release == True %}<span class="text-accent">voted: release</span>
+                            {% elif member.vote_release == False %}<span class="text-neutral-300">voted: refund</span>
+                            {% else %}<span class="text-muted">waiting</span>{% endif %}
+                        </span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+            <div>
+                <div class="text-xs uppercase tracking-wider text-muted">Votes</div>
+                <div class="mt-2 flex flex-wrap items-center gap-4 text-sm">
+                    <span>Release: <span class="text-accent font-semibold">{{ dispute.votes_for_release }}</span></span>
+                    <span>Refund: <span class="text-neutral-300 font-semibold">{{ dispute.votes_for_refund }}</span></span>
+                    {% if dispute.state == 'appealed' %}
+                    <span class="text-xs text-muted">
+                        appeal: release {{ dispute.appeal_votes_for_release }}, refund {{ dispute.appeal_votes_for_refund }}
+                    </span>
+                    {% endif %}
+                </div>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    {% if dispute.state == 'open' %}
+                        {% if not dispute.panel_selected %}
+                        <button class="dispute-action rounded bg-neutral-950 px-3 py-1.5 text-xs hover:bg-hover transition-colors"
+                                data-action="select-panel" data-dispute="{{ dispute.on_chain_id }}">Draw panel</button>
+                        {% else %}
+                        <button class="dispute-action rounded bg-white text-black shadow-none px-3 py-1.5 text-xs font-semibold hover:bg-neutral-300 transition-colors"
+                                data-action="vote-release" data-dispute="{{ dispute.on_chain_id }}">Vote: release to seller</button>
+                        <button class="dispute-action rounded border border-blue-500/40 px-3 py-1.5 text-xs text-blue-300 hover:bg-white/5 transition-colors"
+                                data-action="vote-refund" data-dispute="{{ dispute.on_chain_id }}">Vote: refund buyer</button>
+                        <button class="dispute-action rounded border border-control px-3 py-1.5 text-xs text-muted hover:border-ink/50 transition-colors"
+                                data-action="resolve-expired" data-dispute="{{ dispute.on_chain_id }}">Resolve expired panel</button>
+                        {% endif %}
+                    {% elif dispute.state == 'resolved' %}
+                        <button class="dispute-action rounded border border-purple-500/40 px-3 py-1.5 text-xs text-purple-300 hover:bg-purple-500/10 transition-colors"
+                                data-action="appeal" data-dispute="{{ dispute.on_chain_id }}"
+                                data-bond-wei="{{ dispute.appeal_bond_wei }}">
+                            Appeal ({{ dispute.appeal_bond_qor|floatformat:2 }} QOR bond)
+                        </button>
+                        <button class="dispute-action rounded bg-white text-black shadow-none px-3 py-1.5 text-xs font-semibold hover:bg-neutral-300 transition-colors"
+                                data-action="finalize" data-dispute="{{ dispute.on_chain_id }}">Finalize after appeal window</button>
+                    {% elif dispute.state == 'appealed' %}
+                        {% if not dispute.appeal_panel %}
+                        <button class="dispute-action rounded bg-neutral-950 px-3 py-1.5 text-xs hover:bg-hover transition-colors"
+                                data-action="draw-appeal-panel" data-dispute="{{ dispute.on_chain_id }}">Draw appeal panel</button>
+                        {% endif %}
+                        <button class="dispute-action rounded bg-white text-black shadow-none px-3 py-1.5 text-xs font-semibold hover:bg-neutral-300 transition-colors"
+                                data-action="appeal-vote-release" data-dispute="{{ dispute.on_chain_id }}">Appeal vote: release</button>
+                        <button class="dispute-action rounded border border-blue-500/40 px-3 py-1.5 text-xs text-blue-300 hover:bg-white/5 transition-colors"
+                                data-action="appeal-vote-refund" data-dispute="{{ dispute.on_chain_id }}">Appeal vote: refund</button>
+                        <button class="dispute-action rounded border border-control px-3 py-1.5 text-xs text-muted hover:border-ink/50 transition-colors"
+                                data-action="resolve-appeal-expired" data-dispute="{{ dispute.on_chain_id }}">Resolve expired appeal</button>
+                    {% endif %}
+                    {% if dispute.state == 'final' %}
+                    <button class="dispute-action rounded border border-control px-3 py-1.5 text-xs text-muted hover:border-ink/50 transition-colors"
+                            data-action="claim" data-dispute="{{ dispute.on_chain_id }}">Claim resolver reward</button>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <p class="mt-3 text-[11px] text-muted" id="status-{{ dispute.on_chain_id }}"></p>
+    </div>
+    {% empty %}
+    <div class="rounded-xl border border-dashed border-control p-12 text-center text-muted">
+        No disputes yet. Raise one from a funded escrow page: the escrow freezes until a staked
+        panel decides release or refund, and either party can appeal the first decision.
+    </div>
+    {% endfor %}
+</div>
+
+<script nonce="{{ csp_nonce }}">
+const BOARD = "{{ board_address }}"; // native lane: server ABI-encodes the board calls
+const BOARD_FACTORY = "{{ board_factory_address }}"; // v11 deposit vault factory
+const STAKE_WEI = BigInt("{{ board_state.min_stake_wei|default:0 }}");
+
+/** Exact wei (BigInt) → whole uqor string; round up so bond minimums
+ *  (checked with >= on-chain) stay satisfied. */
+function weiToUqor(wei) {
+    if (wei <= 0n) return "0";
+    return ((wei + 1000000000000n - 1n) / 1000000000000n).toString();
+}
+
+/** data-action → {fn, args(disputeId)} — native only. */
+const ACTIONS = {
+    "select-panel": (id) => ["selectPanel", [id]],
+    "vote-release": (id) => ["castVote", [id, true]],
+    "vote-refund": (id) => ["castVote", [id, false]],
+    "resolve-expired": (id) => ["resolveExpired", [id]],
+    "finalize": (id) => ["finalize", [id]],
+    "draw-appeal-panel": (id) => ["drawAppealPanel", [id]],
+    "appeal": (id) => ["appealFromDeposit", [id]],
+    "appeal-vote-release": (id) => ["castAppealVote", [id, true]],
+    "appeal-vote-refund": (id) => ["castAppealVote", [id, false]],
+    "resolve-appeal-expired": (id) => ["resolveAppealExpired", [id]],
+    "claim": (id) => ["claimReward", [id]],
+};
+
+async function nativeTx(fn, args) {
+    return window.SweeftWallet.sendNativeBySpec(
+        BOARD, fn, args, { contract: "SweeftDisputeBoard", memo: fn },
+    );
+}
+
+function stakeStatus(msg, isErr) {
+    var el = document.getElementById("stake-status");
+    if (el) { el.textContent = msg; el.style.color = isErr ? "#ff8a8a" : ""; }
+    if (isErr) { try { console.error("[stake] " + msg); } catch (e) {} }
+}
+
+document.getElementById("stake-button")?.addEventListener("click", async function () {
+    const stakeBtn = document.getElementById("stake-button");
+    try {
+        // v11 split-funding: wallet funds a personal deposit vault over the
+        // native bank lane (payable CrossVM is rejected by the chain), then
+        // binds + stakes. Old payable stake path kept as fallback below.
+        const uqor = (STAKE_WEI + 1000000000000n - 1n) / 1000000000000n;
+        stakeBtn.disabled = true;
+        stakeBtn.textContent = "Funding vault, then confirm in your wallet…";
+        const result = await window.SweeftWallet.depositAndAct(
+            BOARD_FACTORY, BOARD, "stakeFromDeposit", [STAKE_WEI.toString()],
+            { contract: "SweeftDisputeBoard", amountUqor: uqor.toString() },
+        );
+        stakeBtn.textContent = "Staked — syncing…";
+        console.log("stake tx", result.spendTx);
+        stakeStatus("Staked: " + result.spendTx, false);
+        setTimeout(() => location.reload(), 5000);
+    } catch (err) {
+        stakeBtn.disabled = false;
+        stakeBtn.textContent = "Stake";
+        stakeStatus("Stake failed: " + (err && (err.stack || err.message || err)), true);
+    }
+});
+
+document.getElementById("unstake-button")?.addEventListener("click", async () => {
+    try {
+        const hash = await nativeTx("requestUnstake", []);
+        stakeStatus("Unstake requested: " + hash + ". After the 1-hour cooldown the Withdraw button pays the full stake to your wallet.", false);
+        setTimeout(() => location.reload(), 5000);
+    } catch (err) { stakeStatus("Request failed: " + (err && (err.stack || err.message || err)), true); }
+});
+
+document.getElementById("withdraw-stake-button")?.addEventListener("click", async () => {
+    try {
+        const hash = await nativeTx("withdrawStake", []);
+        stakeStatus("Stake withdrawn: " + hash, false);
+        setTimeout(() => location.reload(), 5000);
+    } catch (err) { stakeStatus("Withdraw failed: " + (err && (err.stack || err.message || err)), true); }
+});
+
+document.querySelectorAll(".dispute-action").forEach((button) => {
+    button.addEventListener("click", async () => {
+        const action = button.dataset.action;
+        const disputeId = parseInt(button.dataset.dispute, 10);
+        const status = document.getElementById("status-" + disputeId);
+        try {
+            const spec = ACTIONS[action];
+            if (!spec) throw new Error("unknown dispute action: " + action);
+            const [fn, args] = spec(disputeId, BigInt(button.dataset.bondWei || 0));
+            let hash;
+            if (action === "appeal") {
+                if (!/^0x[0-9a-fA-F]{40}$/.test(BOARD_FACTORY)) {
+                    throw new Error("Board deposit factory is not configured; cannot fund the appeal natively.");
+                }
+                status.textContent = "Funding the appeal bond from your deposit vault — confirm in your wallet…";
+                const result = await window.SweeftWallet.depositAndAct(
+                    BOARD_FACTORY, BOARD, fn, args,
+                    {
+                        contract: "SweeftDisputeBoard",
+                        amountUqor: weiToUqor(BigInt(button.dataset.bondWei || 0)),
+                    },
+                );
+                hash = result.spendTx;
+            } else {
+                status.textContent = "Confirm in your wallet…";
+                hash = await nativeTx(fn, args);
+            }
+            status.textContent = "Submitted: " + hash;
+            setTimeout(() => location.reload(), 5000);
+        } catch (err) {
+            status.textContent = "Action failed (copyable): " + (err && (err.stack || err.message || err)) +
+                  " — If refused, check the join/voting/appeal window, your panel membership, " +
+                  "your stake and the exact bond shown on the button.";
+            try { console.error("[dispute-action] " + (err && (err.stack || err.message || err))); } catch (e2) {}
+        }
+    });
+});
+</script>
+{% endblock %}
