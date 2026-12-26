@@ -38,6 +38,7 @@ from integrations.stellar.transactions import (
     arg_string,
     arg_u32,
     arg_u64,
+    merge_signatures,
     prepare_invoke,
     submit_signed,
 )
@@ -416,6 +417,21 @@ def _build_args(function_name, source, args):
                 _require_hex64(a.get("expected_metadata_hash"), "expected_metadata_hash")
             ),
         ], source
+    if function_name == "purchase_with_quote":
+        days = int(a.get("deadline_days", 7))
+        if not 1 <= days <= 90:
+            raise ValueError("deadline_days must be between 1 and 90")
+        expires_at = int(a["expires_at"])
+        now = int(time.time())
+        if not now < expires_at <= now + 7 * 86_400:
+            raise ValueError("expires_at must be within the next 7 days")
+        return [
+            arg_address(source),
+            arg_u32(int(a["listing_id"])),
+            arg_u64(now + days * 86_400),
+            arg_i128(_stroops(a.get("quote_price_xlm"))),
+            arg_u64(expires_at),
+        ], source
     if function_name in ("confirm_receipt", "mark_delivered", "release", "refund_after_deadline"):
         return [arg_address(source), arg_u32(int(a["escrow_id"]))], source
     if function_name == "attest_carrier":
@@ -488,3 +504,149 @@ def tx_status_api(request, tx_hash):
         return JsonResponse(
             {"error": f"{type(exc).__name__}: {exc}", "status": "NOT_FOUND"}, status=502
         )
+
+
+# ---------------------------------------------------------------------------
+# Seller-quote co-signing flow
+#   buyer prepares + signs -> stash -> seller co-signs (signatures merged)
+#   -> buyer or seller submits. The contract enforces seller auth + nonce.
+# ---------------------------------------------------------------------------
+
+def _quote_body(request):
+    try:
+        return json.loads(request.body or b"{}")
+    except (ValueError, TypeError):
+        return None
+
+
+def quote_partial_api(request):
+    """Buyer has signed the prepared quote envelope; stash it for the seller."""
+    from .models import QuoteStash
+
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+    body = _quote_body(request)
+    if body is None:
+        return JsonResponse({"error": "invalid JSON body"}, status=400)
+    try:
+        buyer = _require_address(body.get("buyer"), "buyer")
+        seller = _require_address(body.get("seller"), "seller")
+        listing_id = int(body["listing_id"])
+        quote_price = _stroops(body.get("quote_price_xlm"))
+        expires_at = int(body["expires_at"])
+        signed_xdr = str(body.get("signed_xdr") or "")
+        if not signed_xdr:
+            raise ValueError("signed_xdr is required")
+    except (ValueError, TypeError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    stash = QuoteStash.objects.create(
+        buyer=buyer,
+        seller=seller,
+        listing_id=listing_id,
+        quote_price=quote_price,
+        expires_at=expires_at,
+        xdr=signed_xdr,
+        state=QuoteStash.AWAITING_SELLER,
+    )
+    return JsonResponse({"id": stash.pk, "state": stash.state})
+
+
+def quote_pending_api(request):
+    """List quote stashes awaiting / ready for the given seller and/or buyer."""
+    from .models import QuoteStash
+
+    seller = request.GET.get("seller", "")
+    buyer = request.GET.get("buyer", "")
+    listing_id = request.GET.get("listing_id", "")
+    qs = QuoteStash.objects.exclude(state=QuoteStash.SUBMITTED).order_by("-created_at")
+    if seller:
+        qs = qs.filter(seller=seller)
+    if buyer:
+        qs = qs.filter(buyer=buyer)
+    if listing_id:
+        qs = qs.filter(listing_id=int(listing_id))
+    qs = qs[:20]
+    return JsonResponse(
+        {
+            "quotes": [
+                {
+                    "id": q.pk,
+                    "buyer": q.buyer,
+                    "seller": q.seller,
+                    "listing_id": q.listing_id,
+                    "quote_price_xlm": _fmt_xlm(q.quote_price),
+                    "expires_at": q.expires_at,
+                    "state": q.state,
+                    "xdr": q.xdr,
+                }
+                for q in qs
+            ]
+        }
+    )
+
+
+def quote_cosign_api(request):
+    """Seller signed the stashed envelope; merge signatures -> ready."""
+    from .models import QuoteStash
+
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+    body = _quote_body(request)
+    if body is None:
+        return JsonResponse({"error": "invalid JSON body"}, status=400)
+    try:
+        stash = QuoteStash.objects.get(pk=int(body["id"]))
+        merged = merge_signatures(
+            stash.xdr, str(body["signed_xdr"]), config=get_config()
+        )
+    except (ValueError, TypeError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except QuoteStash.DoesNotExist:
+        return JsonResponse({"error": "quote not found"}, status=404)
+    except Exception as exc:
+        return JsonResponse({"error": f"{type(exc).__name__}: {exc}"}, status=502)
+    stash.xdr = merged
+    stash.state = QuoteStash.READY
+    stash.save(update_fields=["xdr", "state", "updated_at"])
+    return JsonResponse({"id": stash.pk, "state": stash.state})
+
+
+def quote_submit_api(request):
+    """Submit a fully-signed quote envelope to the network."""
+    from .models import QuoteStash
+
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+    body = _quote_body(request)
+    if body is None:
+        return JsonResponse({"error": "invalid JSON body"}, status=400)
+    try:
+        stash = QuoteStash.objects.get(pk=int(body["id"]))
+    except (ValueError, TypeError, KeyError):
+        return JsonResponse({"error": "quote id required"}, status=400)
+    except QuoteStash.DoesNotExist:
+        return JsonResponse({"error": "quote not found"}, status=404)
+    if stash.state != QuoteStash.READY:
+        return JsonResponse(
+            {"error": f"quote is not ready to submit (state={stash.state})"}, status=400
+        )
+    # The buyer tx-signs LAST (after both parties' entry signatures are in):
+    # the submit call carries the buyer's final signed envelope, which the
+    # server validates against the stash and submits.
+    signed_xdr = str(body.get("signed_xdr") or "")
+    if not signed_xdr:
+        return JsonResponse(
+            {"error": "signed_xdr required: the buyer must sign the ready envelope last"},
+            status=400,
+        )
+    try:
+        final_xdr = merge_signatures(stash.xdr, signed_xdr, config=get_config())
+        result = submit_signed(final_xdr, config=get_config())
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except Exception as exc:
+        return JsonResponse({"error": f"{type(exc).__name__}: {exc}"}, status=502)
+    stash.tx_hash = result.get("hash")
+    stash.state = QuoteStash.SUBMITTED
+    stash.save(update_fields=["tx_hash", "state", "updated_at"])
+    return JsonResponse({"id": stash.pk, "tx_hash": stash.tx_hash, "status": result.get("status")})

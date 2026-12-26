@@ -42,6 +42,35 @@ class StellarEscrow(models.Model):
         return f"Escrow #{self.external_id} ({self.status})"
 
 
+class QuoteStash(models.Model):
+    """A quote purchase envelope mid co-signing (buyer signed, awaiting seller).
+
+    States: awaiting_seller (buyer signature only) -> ready (both
+    signatures merged) -> submitted (sent to the network, tx_hash set).
+    """
+
+    AWAITING_SELLER = "awaiting_seller"
+    READY = "ready"
+    SUBMITTED = "submitted"
+
+    buyer = models.CharField(max_length=56)
+    seller = models.CharField(max_length=56)
+    listing_id = models.PositiveIntegerField()
+    quote_price = models.BigIntegerField(help_text="Token base units (stroops for XLM)")
+    expires_at = models.PositiveBigIntegerField()
+    xdr = models.TextField(help_text="Latest envelope XDR (signatures merged as they arrive)")
+    state = models.CharField(max_length=20, default=AWAITING_SELLER)
+    tx_hash = models.CharField(max_length=64, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"QuoteStash #{self.pk} listing={self.listing_id} state={self.state}"
+
+
 class SyncState(models.Model):
     """Singleton cursor: last ledger fully folded into the projections."""
 

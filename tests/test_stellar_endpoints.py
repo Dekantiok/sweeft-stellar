@@ -232,6 +232,184 @@ class SyncPersistenceTests(TestCase):
         self.assertContains(resp, "ledger 555")
 
 
+class QuoteFlowTests(TestCase):
+    """Buyer-sign -> stash -> seller-cosign (merge) -> submit, envelopes built offline."""
+
+    @staticmethod
+    def _signed_xdr():
+        from stellar_sdk import Account, Asset, Keypair, TransactionBuilder
+
+        builder = TransactionBuilder(
+            source_account=Account(Keypair.random().public_key, 100),
+            network_passphrase="Test SDF Network ; September 2015",
+            base_fee=100,
+        )
+        return builder.append_payment_op(
+            destination=Keypair.random().public_key, asset=Asset.native(), amount="1"
+        ).build()
+
+    def _sign(self, tx, keypair):
+        signed = type(tx).from_xdr(tx.to_xdr(), "Test SDF Network ; September 2015")
+        signed.sign(keypair)
+        return signed.to_xdr()
+
+    def test_merge_signatures_unions_and_dedupes(self):
+        from integrations.stellar.transactions import merge_signatures
+        from stellar_sdk import Keypair
+
+        tx = self._signed_xdr()
+        k1, k2 = Keypair.random(), Keypair.random()
+        a = self._sign(tx, k1)
+        b = self._sign(tx, k2)
+        merged = merge_signatures(a, b)
+        from stellar_sdk import TransactionEnvelope
+
+        env = TransactionEnvelope.from_xdr(merged, "Test SDF Network ; September 2015")
+        self.assertEqual(len(env.signatures), 2)
+        # Merging the same signer twice stays one signature.
+        env2 = TransactionEnvelope.from_xdr(
+            merge_signatures(a, a), "Test SDF Network ; September 2015"
+        )
+        self.assertEqual(len(env2.signatures), 1)
+
+    def test_merge_rejects_different_transactions(self):
+        from integrations.stellar.transactions import merge_signatures
+        from stellar_sdk import Keypair
+
+        k = Keypair.random()
+        with self.assertRaises(ValueError):
+            merge_signatures(self._sign(self._signed_xdr(), k), self._sign(self._signed_xdr(), k))
+
+    def test_quote_stash_cosign_submit_flow(self):
+        from stellar_sdk import Keypair
+
+        buyer_kp, seller_kp = Keypair.random(), Keypair.random()
+        tx = self._signed_xdr()
+        buyer_xdr = self._sign(tx, buyer_kp)
+        seller_xdr = self._sign(tx, seller_kp)
+        client = Client()
+        resp = client.post(
+            "/api/stellar/quote-partial/",
+            data=json.dumps({
+                "buyer": buyer_kp.public_key, "seller": seller_kp.public_key,
+                "listing_id": 0, "quote_price_xlm": "0.5",
+                "expires_at": 9999999999, "signed_xdr": buyer_xdr,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        stash_id = resp.json()["id"]
+        # Seller can discover the pending quote.
+        resp = client.get(
+            f"/api/stellar/quote-pending/?seller={seller_kp.public_key}&listing_id=0"
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual([q["id"] for q in resp.json()["quotes"]], [stash_id])
+        # Submit before seller signs -> rejected.
+        resp = client.post(
+            "/api/stellar/quote-submit/",
+            data=json.dumps({"id": stash_id}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        # Seller co-signs -> merged, ready.
+        resp = client.post(
+            "/api/stellar/quote-cosign/",
+            data=json.dumps({"id": stash_id, "signed_xdr": seller_xdr}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["state"], "ready")
+        # Submit requires the buyer's final tx signature over the ready envelope.
+        resp = client.post(
+            "/api/stellar/quote-submit/",
+            data=json.dumps({"id": stash_id}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        with mock.patch(
+            "apps.stellar.views.submit_signed",
+            return_value={"hash": "feedface", "status": "PENDING", "error_result_xdr": None},
+        ):
+            resp = client.post(
+                "/api/stellar/quote-submit/",
+                data=json.dumps({"id": stash_id, "signed_xdr": buyer_xdr}),
+                content_type="application/json",
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["tx_hash"], "feedface")
+
+    def test_prepare_purchase_with_quote_builds_five_args(self):
+        captured = {}
+
+        def fake_prepare(source, fn, args, config=None):
+            captured["fn"] = fn
+            captured["args"] = args
+            return "AAAA"
+
+        import time as _time
+
+        with mock.patch("apps.stellar.views.prepare_invoke", side_effect=fake_prepare):
+            resp = Client().post(
+                "/api/stellar/prepare/",
+                data=json.dumps({
+                    "source": SELLER,
+                    "function": "purchase_with_quote",
+                    "args": {
+                        "listing_id": 3, "quote_price_xlm": "0.5",
+                        "expires_at": int(_time.time()) + 3600, "deadline_days": 7,
+                    },
+                }),
+                content_type="application/json",
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(captured["fn"], "purchase_with_quote")
+        self.assertEqual(len(captured["args"]), 5)  # buyer, listing, deadline, price, expiry
+
+
+class AuthorizeEntriesTests(SimpleTestCase):
+    def test_authorize_envelope_entries_signs_source_tx(self):
+        from stellar_sdk import Account, Asset, Keypair, TransactionBuilder, TransactionEnvelope
+
+        from integrations.stellar.transactions import authorize_envelope_entries
+
+        kp = Keypair.random()
+        tx = (
+            TransactionBuilder(
+                source_account=Account(kp.public_key, 7),
+                network_passphrase="Test SDF Network ; September 2015",
+                base_fee=100,
+            )
+            .append_payment_op(
+                destination=Keypair.random().public_key, asset=Asset.native(), amount="1"
+            )
+            .build()
+        )
+        out = authorize_envelope_entries(tx.to_xdr(), kp, valid_until_ledger=999)
+        env = TransactionEnvelope.from_xdr(out, "Test SDF Network ; September 2015")
+        self.assertEqual(len(env.signatures or []), 1)  # source tx signature added
+        self.assertEqual(env.hash_hex(), tx.hash_hex())  # entry signing preserves hash
+
+
+class SubmitNormalizationTests(SimpleTestCase):
+    def test_submit_signed_normalizes_enum_status_to_str(self):
+        from enum import Enum
+
+        from integrations.stellar.transactions import submit_signed
+
+        class FakeStatus(Enum):
+            PENDING = "PENDING"
+
+        fake_resp = type("R", (), {"hash": "abc", "status": FakeStatus.PENDING,
+                                    "error_result_xdr": None})()
+        with mock.patch(
+            "stellar_sdk.SorobanServer.send_transaction", return_value=fake_resp
+        ):
+            result = submit_signed("AAAA")
+        self.assertEqual(result, {"hash": "abc", "status": "PENDING", "error_result_xdr": None})
+        json.dumps(result)  # must be JSON-serializable (regression: enum 500)
+
+
 class ArgEncodingTests(SimpleTestCase):
     def test_option_address_encoding(self):
         """Protocol/SDK 30: Option = inner value / SCV_VOID (not vec)."""

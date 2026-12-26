@@ -37,6 +37,8 @@ to trust. Sweeft secures all three legs on-chain:
   (`/stellar/health/`, `/stellar/projection/`, `/stellar/escrow/<id>/`)
   plus `manage.py sync_stellar`, all backed by live Soroban RPC reads.
   The server prepares unsigned XDR; the user's Freighter wallet signs.
+  Seller-signed quote purchases are live too (verified on testnet:
+  0.5 XLM quote settled into escrow against a 1 XLM ask).
 - Testnet only. Testnet XLM has no value.
 
 ## Quick start

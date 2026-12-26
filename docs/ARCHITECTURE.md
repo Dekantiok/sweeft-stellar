@@ -136,6 +136,12 @@ The script builds, deploys, initialises (owner/treasury = deployer,
 - Persistent-storage TTLs are bumped on write (10k ledgers ≈ 1.4 days at
   ~5s/ledger) — sufficient for the demo; production needs a renewal policy.
 - Before the first sync, the home page falls back to walking every RPC
-  event page per request (~seconds when cold). Quote purchases
-  (`purchase_with_quote`) are contract-supported but not yet in the UI
-  (they need seller + buyer co-signatures).
+  event page per request (~seconds when cold).
+- Quote purchases are wired end-to-end (listing page: buyer prepares →
+  entry-signs → stash → seller entry-signs → merge → buyer tx-signs last
+  → submit; verified live at 0.5 XLM vs 1 XLM ask). Signing order matters
+  on protocol 27+: auth entries first (both parties), transaction
+  signature last or the host rejects with `txBAD_AUTH`. The browser flow
+  relies on Freighter signing Soroban auth entries + the transaction;
+  the headless equivalent (`authorize_envelope_entries` in
+  `integrations/stellar/transactions.py`) is proven live.

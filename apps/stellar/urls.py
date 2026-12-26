@@ -13,4 +13,8 @@ urlpatterns = [
     path("api/stellar/prepare/", views.prepare_api, name="stellar_prepare"),
     path("api/stellar/submit/", views.submit_api, name="stellar_submit"),
     path("api/stellar/tx/<str:tx_hash>/", views.tx_status_api, name="stellar_tx_status"),
+    path("api/stellar/quote-partial/", views.quote_partial_api, name="stellar_quote_partial"),
+    path("api/stellar/quote-pending/", views.quote_pending_api, name="stellar_quote_pending"),
+    path("api/stellar/quote-cosign/", views.quote_cosign_api, name="stellar_quote_cosign"),
+    path("api/stellar/quote-submit/", views.quote_submit_api, name="stellar_quote_submit"),
 ]
