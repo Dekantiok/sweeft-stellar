@@ -3,31 +3,10 @@ Django>=5.2,<5.3
 psycopg2-binary>=2.9
 python-dotenv>=1.0
 
-# Stellar / Soroban — read paths (integrations/stellar); Freighter signs client-side
+# Stellar / Soroban — RPC client + XDR building (integrations/stellar);
+# Freighter signs client-side.
 stellar-sdk==17.1.0
-
-# Legacy chain packages still imported by not-yet-ported Django pages.
-# Remove once those pages are migrated (see docs/ARCHITECTURE.md).
-qorechain-sdk==0.14.0
-qorechain-pqc==0.2.3
-# SDK 0.14 under-constrains cosmpy (<1); 0.11.x lacks cosmpy.protos and breaks
-# relayer/window flows. cosmpy 0.12.2 (latest) pins pynacl==1.6.0, so the
-# PyNaCl bound below must allow it; its two advisories are ignored in CI.
-cosmpy>=0.12.2
-
-# EVM interaction (read + event indexing; signing happens client-side)
-web3>=6.15,<7.0
-PyNaCl>=1.6.0,<1.7
-
-# AI — Meta Model API is OpenAI-SDK compatible
-openai>=1.40
-
-# HTTP
-requests>=2.31
-Pillow>=10.0
-qorechain-qoresign==0.2.0
 
 # Production serving (Render demo)
 gunicorn>=21.2
 whitenoise>=6.6
-qrcode==7.4.2

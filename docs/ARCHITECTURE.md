@@ -117,5 +117,7 @@ The script builds, deploys, initialises (owner/treasury = deployer,
 - Indexer projections are computed on demand, not persisted/scheduled yet.
 - Persistent-storage TTLs are bumped on write (10k ledgers ≈ 1.4 days at
   ~5s/ledger) — sufficient for the demo; production needs a renewal policy.
-- Some Django pages predate the Stellar integration and are not part of
-  the Stellar demo path; they are being migrated page by page.
+- The Django side is API-first for now (health/projection/escrow reads);
+  the browser marketplace UI on top of Freighter signing is the next
+  build step (backend XDR helpers are ready in
+  `integrations/stellar/transactions.py`).

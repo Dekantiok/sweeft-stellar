@@ -116,7 +116,6 @@ operations, and known limitations — in
 | `contracts/soroban/` | Cargo workspace (`stellar contract build` entry point) |
 | `integrations/stellar/` | Soroban RPC client, event indexer, XDR transaction builder |
 | `apps/stellar/` | Django endpoints + `sync_stellar` command |
-| `apps/` | Django marketplace application (listing/escrow/oracle/AI pages) |
 | `static/js/stellar-wallet.js` | Freighter connect/sign helper |
 | `scripts/deploy_soroban_testnet.sh` | Build + deploy + init to testnet |
 | `docs/ARCHITECTURE.md` | Architecture, deployment, operations |

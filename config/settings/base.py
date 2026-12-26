@@ -18,17 +18,6 @@ DJANGO_APPS = [
 ]
 
 SWEEFT_APPS = [
-    "apps.participants",
-    "apps.marketplace",
-    "apps.commerce",
-    "apps.escrow",
-    "apps.reputation",
-    "apps.oracle",
-    "apps.governance",
-    "apps.ai",
-    "apps.notifications",
-    "apps.blockchain",
-    "apps.logistics",
     "apps.stellar",
 ]
 
@@ -62,8 +51,6 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
-                "apps.participants.context_processors.wallet",
-                "apps.participants.context_processors.nav_flags",
                 "config.context_processors.csp_nonce",
             ],
         },

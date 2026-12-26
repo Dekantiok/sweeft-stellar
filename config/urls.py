@@ -20,15 +20,6 @@ def healthz(request):
 urlpatterns = [
     path("healthz/", healthz),
     path("admin/", admin.site.urls),
-    path("", include("apps.marketplace.urls")),
-    path("", include("apps.escrow.urls")),
-    path("", include("apps.api.urls")),
-    path("", include("apps.participants.urls")),
-    path("", include("apps.governance.urls")),
-    path("", include("apps.oracle.urls")),
-    path("", include("apps.ai.urls")),
-    path("", include("apps.blockchain.urls")),
-    path("", include("apps.logistics.urls")),
     path("", include("apps.stellar.urls")),
 ]
 
