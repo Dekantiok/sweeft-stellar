@@ -9,7 +9,7 @@
 
 Persistence into Django models is the next step; these views prove the
 Django -> integrations.stellar path end-to-end (see
-docs/STELLAR_CONVERSION.md).
+docs/ARCHITECTURE.md).
 """
 
 import os

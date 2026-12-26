@@ -1,9 +1,7 @@
 /**
  * Sweeft Stellar wallet helper (Freighter).
  *
- * Replaces the QoreX native flow (static/js/sweeft-wallet.js) for the
- * Stellar build: the browser wallet authorises Soroban calls instead of
- * producing ML-DSA-87 signatures. Backend builds unsigned XDR envelopes;
+ * The browser wallet authorises Soroban calls. Backend builds unsigned XDR envelopes;
  * Freighter signs them; the signed envelope is submitted to Soroban RPC.
  *
  * Usage:

@@ -1,8 +1,7 @@
 """Soroban event → Sweeft projection (the Stellar indexer core).
 
-Port of the qorechain indexer's job (see integrations/qorechain/events.py on
-the baseline tag): consume contract events in ledger order and fold them
-into listing/escrow projections the Django app can render without chain
+Consume contract events in ledger order and fold them into
+listing/escrow projections the Django app can render without chain
 reads per request.
 
 Event shapes emitted by SweeftCore (contracts/soroban/sweeft-core/src/lib.rs):

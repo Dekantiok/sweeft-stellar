@@ -7,18 +7,13 @@ on:
 
 jobs:
   contracts:
-    name: Foundry tests
+    name: Soroban tests
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: contracts
     steps:
       - uses: actions/checkout@v4
-      - uses: foundry-rs/foundry-toolchain@v1
-      - name: Build
-        run: forge build --sizes
-      - name: Test (unit + fuzz + invariants)
-        run: forge test -vv
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test SweeftCore
+        run: cargo test --manifest-path contracts/soroban/Cargo.toml
 
   backend:
     name: Django tests
@@ -69,18 +64,8 @@ jobs:
       - name: pip-audit (blocking)
         run: |
           python -m pip install pip-audit
-          # Ignored advisories (documented in docs/AUDIT.md):
+          # Ignored advisories:
           # - PYSEC-2026-1325 (ecdsa): no upstream fix; never used for signing.
           # - PYSEC-2026-1448/PYSEC-2026-3002 (PyNaCl 1.6.x): cosmpy 0.12.2
           #   (latest) pins pynacl==1.6.0; SDK still recommends cosmpy<1.
           pip-audit -r requirements.txt --ignore-vuln PYSEC-2026-1325 --ignore-vuln PYSEC-2026-1448 --ignore-vuln PYSEC-2026-3002
-      - name: Slither (blocking on High/Medium)
-        uses: crytic/slither-action@v0.4.0
-        with:
-          target: contracts/
-          fail-on: medium
-          # Triaged detectors (see docs/audit/stage-4/README.md for the
-          # per-finding analysis): checked .call recipients, nonReentrant
-          # guards, dust rounding, and intentionally unread precompile
-          # fields. All other detectors still block on Medium+.
-          slither-args: "--exclude arbitrary-send-eth,reentrancy-eth,reentrancy-no-eth,divide-before-multiply,unused-return"

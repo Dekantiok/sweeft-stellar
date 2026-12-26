@@ -27,7 +27,7 @@
 
 <section class="mt-8 rounded-xl border border-line bg-black/60 p-6">
 <h2 class="panel-head">1 · REST API (easiest)</h2>
-<p class="mt-3 text-sm leading-[21px] text-muted">Read-only JSON over indexed state. No auth, rate-limited (5s per IP per endpoint), units explicit in every payload: <span class="hash">uqor</span> native, <span class="hash">wei</span> contract execution. Writes (buy, fund, release) stay in the wallet UI via QoreX native.</p>
+<p class="mt-3 text-sm leading-[21px] text-muted">Read-only JSON over indexed state. No auth, rate-limited (5s per IP per endpoint), units explicit in every payload (token base units). Writes (buy, fund, release) stay in the wallet UI.</p>
 <div class="mt-4 grid gap-2">
 <a class="text-[13px] text-accent underline underline-offset-4" href="/api/v1/">API index</a>
 <a class="text-[13px] text-accent underline underline-offset-4" href="/api/v1/listings/?status=active">Listings (active)</a>
@@ -42,8 +42,8 @@ curl {{ api_base }}board/               # live pool + windows</pre>
 
 <section class="mt-8 rounded-xl border border-line bg-black/60 p-6">
 <h2 class="panel-head">2 · Foundry contracts</h2>
-<pre class="mt-3 overflow-x-auto rounded-lg bg-black/80 border border-line p-4 text-[12px] leading-[18px] text-muted">forge install Dekantiok/sweeft-qorechain --lib-paths packages/contracts</pre>
-<p class="mt-3 text-sm leading-[21px] text-muted">Add the remapping <span class="hash">@sweeft/=lib/sweeft-qorechain/packages/contracts/src/</span>, enable <span class="hash">via_ir = true</span>, and import <span class="hash">SweeftVault</span>, <span class="hash">SweeftDisputeBoard</span>, <span class="hash">SweeftOracleRegistry</span>, <span class="hash">SweeftDAO2</span>, <span class="hash">SweeftMarketplace</span>. Contract docs and deploy scripts live in the repo (<span class="hash">packages/README.md</span>, <span class="hash">contracts/script/</span>).</p>
+<pre class="mt-3 overflow-x-auto rounded-lg bg-black/80 border border-line p-4 text-[12px] leading-[18px] text-muted">Contract sources live in contracts/soroban in this repo (see docs/ARCHITECTURE.md)</pre>
+<p class="mt-3 text-sm leading-[21px] text-muted">Contract docs and deploy scripts live in the repo (docs/ARCHITECTURE.md, scripts/).</p>
 </section>
 
 <section class="mt-8 rounded-xl border border-line bg-black/60 p-6">

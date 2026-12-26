@@ -8,7 +8,7 @@
 #     (soroban-sdk 30 refuses wasm32-unknown-unknown on Rust >= 1.82 and
 #      refuses plain `cargo build` — always build via `stellar contract build`)
 #
-# Deployed (2026-12-26, see docs/STELLAR_CONVERSION.md):
+# Deployed (2026-12-26, see docs/ARCHITECTURE.md):
 #   contract  CAORKYNZNN7W7I7JW4U2IOMBCOAIFX7KT6XWO7CR6MFEJ65IKBWW4XNW  (v2)
 #   token     CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC  (native XLM SAC)
 #   deployer  GAPD4BQCZW4X6W4CT2A25BNNEVT7BWCWFRB7GRJBDGV3P7QOCY2CVLBE

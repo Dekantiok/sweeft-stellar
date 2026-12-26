@@ -1,30 +1,23 @@
 #![no_std]
-//! Sweeft Core (Stellar / Soroban port)
+//! Sweeft Core — marketplace listings + escrow vault on Soroban.
 //!
-//! Port of the QoreChain Solidity `SweeftVault` + `SweeftMarketplace`
-//! (sweeft-qorechain v11) to a single Soroban contract for the hackathon MVP.
-//!
-//! What changed on Stellar, and why:
-//! - ML-DSA-87 `pqcVerify` signature checks -> Soroban transaction auth
-//!   (`require_auth` over Ed25519 / contract auth). The buyer still must
-//!   personally authorise `release` / `refund_after_deadline`; a leaked
-//!   session key that is not the buyer's Stellar key cannot move funds.
-//! - Native QOR / Cosmos bank lane + per-user deposit vaults -> a Soroban
-//!   token (Stellar Asset Contract, e.g. testnet USDC or a custom SAC):
+//! Design:
+//! - Authorisation is Soroban transaction auth (`require_auth` over Ed25519
+//!   / contract auth). The buyer personally authorises `release` /
+//!   `refund_after_deadline`; a leaked session key that is not the buyer's
+//!   Stellar key cannot move funds.
+//! - Settlement asset is a Soroban token (Stellar Asset Contract):
 //!   `purchase` / `create_escrow` transfer the full price into this
 //!   contract atomically in the same transaction. There is no unfunded
-//!   escrow state on Soroban (documented deviation from the Solidity
-//!   `createEscrow` + `fundEscrow` two-step).
-//! - Carrier/verifier ML-DSA payload signatures -> the carrier/verifier
-//!   must authorise the attestation transaction itself. Domain separation
-//!   is provided by the contract address + escrow id in the call.
-//! - Credits-only settlement is preserved: release/refund/dispute never
-//!   push tokens mid-settlement; recipients `withdraw_credits` later.
+//!   escrow state.
+//! - Carrier/verifier attestations are authorised by the carrier/verifier
+//!   themselves in the attestation transaction; domain separation comes
+//!   from the contract address + escrow id in the call.
+//! - Credits-only settlement: release/refund/dispute never push tokens
+//!   mid-settlement; recipients `withdraw_credits` later.
 //!
-//! Not yet ported (see docs/STELLAR_CONVERSION.md): SweeftDAO2 governance,
-//! the staked/resolver DisputeBoard panel (the board *address* interface is
-//! preserved: only it may raise/resolve disputes), seller-quote ML-DSA
-//! signatures (replaced by seller tx auth + a consumed nonce).
+//! Governance is single-owner plus a dispute-board *address* interface
+//! (only that address may raise/resolve disputes); see docs/ARCHITECTURE.md.
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, token, Address, BytesN, Env, String,

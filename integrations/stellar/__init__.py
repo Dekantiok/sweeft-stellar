@@ -1,8 +1,8 @@
-"""Stellar / Soroban integration (replaces integrations/qorechain).
+"""Stellar / Soroban integration.
 
 Read-only Soroban RPC access + config (`client`), the event-sourced
 indexer projection (`indexer`), and unsigned-XDR building for Freighter
-signing (`transactions`). See docs/STELLAR_CONVERSION.md.
+signing (`transactions`). See docs/ARCHITECTURE.md.
 """
 
 from .client import StellarConfig, get_config, is_valid_stellar_address

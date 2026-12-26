@@ -6,7 +6,7 @@ Flow: Django builds + simulates/prepares the envelope server-side
 `submit_signed`. The server never holds user keys.
 
 Verified against live testnet: preparing `create_listing` and simulating
-`get_escrow` against the deployed SweeftCore (see docs/STELLAR_CONVERSION.md).
+`get_escrow` against the deployed SweeftCore (see docs/ARCHITECTURE.md).
 """
 
 from __future__ import annotations

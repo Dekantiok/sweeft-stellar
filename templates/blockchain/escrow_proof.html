@@ -7,7 +7,7 @@
     <h1 class="font-serif text-[28px] leading-[1.1] lg:text-[34px]">Escrow #{{ escrow.on_chain_id }}: proof</h1>
     <span class="rounded-full px-3 py-1 text-xs uppercase tracking-wider bg-wash text-muted">{{ escrow.get_state_display }}</span>
 </div>
-<p class="mt-2 text-sm text-muted">Everything below is read live from QoreChain; nothing here is stored or cached.</p>
+<p class="mt-2 text-sm text-muted">Everything below is read live from the chain; nothing here is stored or cached.</p>
 
 {% if live_error %}
 <div class="mt-6 rounded-xl border border-accent/30 bg-[rgba(255,255,255,0.08)] p-4 text-sm text-ink">Chain read failed: {{ live_error }}</div>

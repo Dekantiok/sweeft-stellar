@@ -1,5 +1,5 @@
 {
-  "name": "sweeft-qorechain",
+  "name": "sweeft-stellar",
   "private": true,
   "description": "Build tooling for the Sweeft Django frontend (Tailwind CSS only).",
   "scripts": {
