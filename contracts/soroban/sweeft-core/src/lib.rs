@@ -868,6 +868,12 @@ impl SweeftCore {
             listing.logistics_fee,
         );
         Self::put_escrow(env, id, &escrow);
+        // Indexers need the exact paid amount (quote purchases differ from
+        // the listing price), so purchases emit esc_new too, not just lst_buy.
+        env.events().publish(
+            (soroban_sdk::symbol_short!("esc_new"), id),
+            (buyer.clone(), listing.seller.clone(), paid),
+        );
         Ok(id)
     }
 

@@ -2,10 +2,10 @@
 members = ["sweeft-core"]
 resolver = "2"
 
-# NOTE: soroban-sdk 22.1.3's test host resolves ed25519-dalek 3.x, which
-# breaks compilation (rand_core trait change). Cargo.lock pins 2.2.0 --
-# do not `cargo update` loosely without re-running the tests.
+# soroban-sdk 30 (matches stellar-cli 30 / protocol 30 testnet).
 [profile.release]
 opt-level = "z"
 debug = false
 lto = true
+overflow-checks = true
+panic = "abort"

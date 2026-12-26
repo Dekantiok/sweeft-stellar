@@ -20,7 +20,31 @@ the QoreChain commit history does not pollute the submission repo. Remote
 `main` is only replaced (force-push of the orphan history) once the
 conversion branch is reviewed.
 
-## Phase 1 (this commit) — done and verified
+## Status: deployed on Stellar testnet (2026-12-26)
+
+- **Contract (v2, live):** `CAORKYNZNN7W7I7JW4U2IOMBCOAIFX7KT6XWO7CR6MFEJ65IKBWW4XNW`
+  — https://lab.stellar.org/r/testnet/contract/CAORKYNZNN7W7I7JW4U2IOMBCOAIFX7KT6XWO7CR6MFEJ65IKBWW4XNW
+- **Settlement token:** native XLM SAC
+  `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`
+  (`stellar contract id asset --asset native --network testnet`)
+- **Init:** owner = deployer `GAPD4BQCZW4X6W4CT2A25BNNEVT7BWCWFRB7GRJBDGV3P7QOCY2CVLBE`
+  (also treasury), fee 200 bps, verifier threshold 1, no dispute board wired.
+- **Live end-to-end (v1 run, tx hashes):** deploy
+  `85dc1278…785231`, init `65eac105…7348a`, register_carrier `b6ddf882…9ae`,
+  create_listing `1978bd57…be67b` (listing 0), purchase `69e01730…e864`
+  (escrow 0, 10,000,000 stroops), attest_carrier DELIVERED `09596a13…a1fd`,
+  confirm_receipt `332c6679…4342`, release `df281136…4de9` (seller credit
+  8,820,000 = 9,000,000 goods − 2% fee; carrier credit 1,000,000),
+  withdraw_credits `f6593d10…2b7c`. The same flow was re-run on v2
+  (which adds the `esc_new` event on purchases); `credits_of(seller)` read
+  back `"8820000"` after release there too.
+- **Indexer verified live:** `integrations/stellar/indexer.py` projected the
+  v2 events into listing 0 (Active, 4 remaining) and escrow 0 (Completed,
+  correct buyer/seller/amount).
+- v1 (`CBF4YAYDFJN4BXD7FTLZ7GZY4IVKDWLDCE47DOC6P3UGXUJKB7IA5G3S`) is
+  superseded by v2 and must not be used.
+
+## Phase 1 — done and verified
 
 ### Soroban contract: `contracts/soroban/sweeft-core`
 
@@ -49,10 +73,17 @@ Verified:
 ```bash
 cargo test --manifest-path contracts/soroban/Cargo.toml
 # 7 passed; 0 failed
-cargo build --manifest-path contracts/soroban/Cargo.toml \
-  --target wasm32-unknown-unknown --release
-# sweeft_core.wasm (~81 KB)
+stellar contract build --manifest-path contracts/soroban/Cargo.toml
+# target/wasm32v1-none/release/sweeft_core.wasm (~23 KB optimised)
 ```
+
+> **Toolchain note (learned the hard way):** the first build used
+> soroban-sdk 22 + `wasm32-unknown-unknown`. Rust ≥1.82 emits
+> reference-types by default for that target, which the protocol-30 host
+> rejects at deploy (`reference-types not enabled`), and `-C
+> target-feature=-reference-types` did not fully suppress it. The fix was
+> soroban-sdk **30** + `wasm32v1-none` built via `stellar contract build`
+> (sdk 30's build script requires it). Tests pass unchanged on sdk 30.
 
 `snapshots/` output from `cargo test` is committed under
 `contracts/soroban/sweeft-core/test_snapshots/` (Soroban test snapshots).
@@ -84,41 +115,25 @@ cargo build --manifest-path contracts/soroban/Cargo.toml \
 4. **Seller-quote domain-separated payloads** (`sweeft-quote-v1` strings,
    `buildQuoteMessage`, …) — replaced by seller tx auth + nonce. Django's
    `/api/ai/seller-mandate/*` ML-DSA endpoints are legacy.
-5. **Django indexer/wallet pages** still read QoreChain (`integrations/
-   qorechain/`, `SweeftWallet` in templates). Phase 2: port the indexer to
-   Soroban `get_events` + `simulate` reads, swap templates to Freighter.
+5. **Django pages** still read QoreChain (`integrations/qorechain/`,
+   `SweeftWallet` in templates). The indexer *core* is ported
+   (`integrations/stellar/indexer.py`, verified live) but is not yet wired
+   into Django views/models, and there are no simulated `get_escrow` reads
+   or Freighter template flows yet.
 6. **Persistent-storage TTLs** are bumped on write (10k ledgers ≈ 1.4 days
    at 5s/ledger — enough for the demo; production needs renewal policy).
-7. **Testnet deployment not done in Phase 1** — run the script below.
-   The contract is wasm-built and unit-tested, but no contract id exists
-   yet; `SWEEFT_STELLAR_CORE_CONTRACT_ID` stays empty until then.
 
-## Deploy to testnet (Phase 1 exit criterion)
+## Deploy to testnet
 
-```bash
-# 1. Toolchain
-cargo install --locked stellar-cli        # or release binary from stellar-cli releases
-rustup target add wasm32-unknown-unknown
+Done — see "Status" above. Reproduce with `scripts/deploy_soroban_testnet.sh`
+(stellar-cli v30, `stellar contract build`, native-XLM SAC default).
 
-# 2. Build
-cargo build --manifest-path contracts/soroban/Cargo.toml \
-  --target wasm32-unknown-unknown --release
+## Phase 2 plan (remaining)
 
-# 3. Pick the settlement SAC (testnet USDC SAC or your own minted SAC),
-#    export it, deploy + init:
-export SWEEFT_STELLAR_TOKEN_CONTRACT_ID=C...   # your SAC contract id
-scripts/deploy_soroban_testnet.sh
-
-# 4. Put the printed SWEEFT_STELLAR_CORE_CONTRACT_ID into .env and verify:
-.venv/bin/python -c "from integrations.stellar.client import rpc_health, get_config; print(get_config()); print(rpc_health())"
-```
-
-## Phase 2 plan
-
-1. Deploy to testnet, record contract id + init/check txs here.
-2. Port Django indexer: Soroban events (`lst_new`, `lst_buy`, `attest`,
-   `carrier`, `esc_new`, `released`, `refunded`) → projections; reads via
-   simulated `get_escrow`/`get_listing`.
+1. ~~Deploy to testnet~~ done (v2 above). ~~Indexer core~~ done.
+2. Wire the projection into Django: persist listings/escrows from Soroban
+   events (command + API), add simulated `get_escrow`/`get_listing` reads
+   for detail pages.
 3. Backend XDR building (`stellar-sdk` TransactionBuilder + Soroban
    `prepare_transaction`) so templates can: connect Freighter → sign →
    submit → poll.
@@ -128,4 +143,5 @@ scripts/deploy_soroban_testnet.sh
    Solidity `contracts/src`, QoreX templates) once nothing imports it;
    rewrite README around Stellar; run the full Django test suite.
 6. Publish: force-push the orphan `stellar-conversion` history to `main`
-   (baseline remains reachable via the `baseline-qorechain-v11` tag).
+   (baseline remains reachable via the `baseline-qorechain-v11` tag) —
+   **needs explicit go-ahead, not done yet**.

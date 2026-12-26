@@ -115,17 +115,18 @@ def rpc_contract_events(
     config: StellarConfig | None = None,
 ) -> list:
     """Recent Soroban events for the Sweeft Core contract (indexer feed)."""
-    from stellar_sdk import EventFilter, EventTopicFilter
+    from stellar_sdk.soroban_rpc import EventFilter, EventFilterType
 
     cfg = config or get_config()
     contract_id = contract_id or cfg.sweeft_core_contract_id
     if not contract_id:
         raise ValueError("SWEEFT_STELLAR_CORE_CONTRACT_ID is not set (deploy first)")
+    # NOTE: no topics filter — the RPC wildcard form returned no rows for
+    # this contract in live testing; contract-id filtering is sufficient.
     filters = [
         EventFilter(
-            type="contract",
+            type=EventFilterType.CONTRACT,
             contract_ids=[contract_id],
-            topics=[EventTopicFilter(segments=["*"])],
         )
     ]
     resp = _server(cfg).get_events(start_ledger=start_ledger, filters=filters, limit=limit)
