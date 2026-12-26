@@ -1,0 +1,50 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Sweeft on Stellar{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'css/sweeft.css' %}">
+<style>
+  .wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+  .grid-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+  .stack{display:flex;flex-direction:column;gap:12px}
+  .row-gap{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .nav-link{color:#a1a1aa;text-decoration:none;font-size:14px}
+  .nav-link:hover{color:#fff}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85em;word-break:break-all}
+  #action-status{white-space:pre-wrap}
+  .field{margin-bottom:14px}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+</style>
+</head>
+<body class="bg-black text-white font-sans antialiased">
+<header class="glass-nav sticky top-0 z-40">
+  <div class="wrap flex items-center justify-between" style="height:64px">
+    <a href="/" class="text-lg font-semibold" style="color:#fff;text-decoration:none">Sweeft <span class="text-muted text-sm">on Stellar</span></a>
+    <nav class="flex items-center gap-6">
+      <a class="nav-link" href="/">Marketplace</a>
+      <a class="nav-link" href="/sell/">Sell</a>
+      <span id="wallet-address" class="text-muted text-sm"></span>
+      <button id="wallet-btn" type="button" class="btn btn-sm">Connect Freighter</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap" style="padding-top:36px;padding-bottom:80px">
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="wrap text-muted text-sm" style="padding-bottom:32px">
+  SweeftCore on Stellar testnet · settlement in native XLM · Listings and escrows are read live from Soroban RPC.
+</footer>
+
+{% csrf_token %}
+<script>
+  window.SWEEFT_NETWORK = "{{ network|default:'testnet' }}";
+</script>
+<script src="{% static 'js/stellar-wallet.js' %}"></script>
+<script src="{% static 'js/sweeft-actions.js' %}"></script>
+</body>
+</html>

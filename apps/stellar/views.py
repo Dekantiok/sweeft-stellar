@@ -12,12 +12,35 @@ Django -> integrations.stellar path end-to-end (see
 docs/ARCHITECTURE.md).
 """
 
+import json
 import os
+import time
+from decimal import Decimal, InvalidOperation
 
 from django.http import JsonResponse
+from django.shortcuts import render
 
-from integrations.stellar.client import get_config, rpc_contract_events, rpc_health
+from integrations.stellar.client import (
+    get_config,
+    is_valid_stellar_address,
+    rpc_contract_events,
+    rpc_contract_events_paginated,
+    rpc_health,
+    rpc_transaction_status,
+)
 from integrations.stellar.indexer import project_events
+from integrations.stellar.transactions import (
+    arg_address,
+    arg_bool,
+    arg_bytes32_hex,
+    arg_i128,
+    arg_option_address,
+    arg_string,
+    arg_u32,
+    arg_u64,
+    prepare_invoke,
+    submit_signed,
+)
 
 
 def health(request):
@@ -108,3 +131,300 @@ def _normalize(value):
     if isinstance(value, (bytes, bytearray)):
         return value.hex()
     return value
+
+
+# ---------------------------------------------------------------------------
+# HTML pages (RPC-backed, stateless)
+# ---------------------------------------------------------------------------
+
+def _short(address) -> str:
+    a = str(address or "")
+    return f"{a[:6]}…{a[-4:]}" if len(a) > 12 else a
+
+
+def _fmt_xlm(stroops) -> str:
+    try:
+        value = Decimal(int(str(stroops))) / Decimal(10_000_000)
+    except Exception:
+        return str(stroops)
+    return format(value.normalize(), "f")
+
+
+def _read_source() -> str:
+    return os.environ.get("STELLAR_READ_SOURCE_ADDRESS", "")
+
+
+def _default_start_ledger(cfg) -> int:
+    # Oldest retained ledger: the paginated fetch walks forward from here,
+    # so the UI sees every event since deployment (within RPC retention).
+    health_data = rpc_health(cfg)
+    return int(health_data.get("oldest_ledger") or 0)
+
+
+def _simulate(source, function_name, args, cfg):
+    from integrations.stellar.transactions import simulate_read
+
+    return _normalize(simulate_read(source, function_name, args, config=cfg))
+
+
+def home_page(request):
+    cfg = get_config()
+    listings, escrows, error = [], [], None
+    try:
+        start = int(request.GET.get("start_ledger") or _default_start_ledger(cfg))
+        events = rpc_contract_events_paginated(start_ledger=start, config=cfg)
+        projected = project_events(events)
+        listings = [
+            {
+                **item,
+                "seller_short": _short(item.get("seller")),
+                "price_xlm": _fmt_xlm(item.get("price", 0)),
+            }
+            for item in sorted(projected.listings.values(), key=lambda x: x["id"], reverse=True)
+        ]
+        escrows = [
+            {
+                **item,
+                "buyer_short": _short(item.get("buyer")),
+                "seller_short": _short(item.get("seller")),
+                "amount_xlm": _fmt_xlm(item.get("amount", 0)),
+            }
+            for item in sorted(projected.escrows.values(), key=lambda x: x["id"], reverse=True)
+        ]
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+    return render(
+        request,
+        "stellar/home.html",
+        {
+            "listings": listings,
+            "escrows": escrows,
+            "error": error,
+            "network": cfg.network,
+            "contract_id": cfg.sweeft_core_contract_id,
+        },
+    )
+
+
+def sell_page(request):
+    cfg = get_config()
+    return render(request, "stellar/sell.html", {"network": cfg.network})
+
+
+def listing_page(request, listing_id):
+    cfg = get_config()
+    listing, error = None, None
+    source = _read_source()
+    if not source:
+        error = (
+            "STELLAR_READ_SOURCE_ADDRESS is not set on the server, so live "
+            "listing reads are unavailable. (Set it to any funded testnet "
+            "account; it is used only as a simulation source.)"
+        )
+    else:
+        try:
+            listing = _simulate(source, "get_listing", [arg_u32(listing_id)], cfg)
+            if isinstance(listing, dict):
+                listing["price_xlm"] = _fmt_xlm(listing.get("price", 0))
+                listing["logistics_fee_xlm"] = _fmt_xlm(listing.get("logistics_fee", 0))
+                listing["seller_short"] = _short(listing.get("seller"))
+                listing["logistics_partner_short"] = _short(listing.get("logistics_partner"))
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+    return render(
+        request,
+        "stellar/listing.html",
+        {"listing": listing, "listing_id": listing_id, "error": error, "network": cfg.network},
+    )
+
+
+def escrow_page(request, escrow_id):
+    cfg = get_config()
+    escrow, error = None, None
+    release_eligible = refundable = False
+    credits = {}
+    source = _read_source()
+    if not source:
+        error = (
+            "STELLAR_READ_SOURCE_ADDRESS is not set on the server, so live "
+            "escrow reads are unavailable. (Set it to any funded testnet "
+            "account; it is used only as a simulation source.)"
+        )
+    else:
+        try:
+            escrow = _simulate(source, "get_escrow", [arg_u32(escrow_id)], cfg)
+            if isinstance(escrow, dict):
+                escrow["amount_xlm"] = _fmt_xlm(escrow.get("amount", 0))
+                escrow["logistics_amount_xlm"] = _fmt_xlm(escrow.get("logistics_amount", 0))
+                escrow["buyer_short"] = _short(escrow.get("buyer"))
+                escrow["seller_short"] = _short(escrow.get("seller"))
+                escrow["logistics_partner_short"] = _short(escrow.get("logistics_partner"))
+                release_eligible = bool(
+                    _simulate(source, "is_release_eligible", [arg_u32(escrow_id)], cfg)
+                )
+                refundable = bool(
+                    _simulate(source, "is_refundable", [arg_u32(escrow_id)], cfg)
+                )
+                for label, addr in (
+                    ("buyer", escrow.get("buyer")),
+                    ("seller", escrow.get("seller")),
+                    ("carrier", escrow.get("logistics_partner")),
+                    ("treasury", escrow.get("treasury_snapshot")),
+                ):
+                    if addr:
+                        balance = _simulate(source, "credits_of", [arg_address(addr)], cfg)
+                        if balance:
+                            credits[label] = {"address": addr, "amount_xlm": _fmt_xlm(balance)}
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+    return render(
+        request,
+        "stellar/escrow.html",
+        {
+            "escrow": escrow,
+            "escrow_id": escrow_id,
+            "release_eligible": release_eligible,
+            "refundable": refundable,
+            "credits": credits,
+            "error": error,
+            "network": cfg.network,
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# Prepare / submit API (Freighter signs in the browser)
+# ---------------------------------------------------------------------------
+
+def _stroops(value, *, allow_zero=False) -> int:
+    try:
+        amount = Decimal(str(value)) * Decimal(10_000_000)
+    except (InvalidOperation, ValueError, TypeError):
+        raise ValueError(f"invalid amount: {value!r}")
+    if amount != amount.to_integral_value():
+        raise ValueError("amount has more than 7 decimal places")
+    stroops = int(amount)
+    if stroops < 0 or (stroops == 0 and not allow_zero):
+        raise ValueError("amount must be positive")
+    return stroops
+
+
+def _require_address(value, field) -> str:
+    if not is_valid_stellar_address(str(value or "")):
+        raise ValueError(f"{field} must be a valid Stellar address")
+    return str(value)
+
+
+def _require_hex64(value, field) -> str:
+    text = str(value or "").removeprefix("0x")
+    if len(text) != 64:
+        raise ValueError(f"{field} must be 64 hex characters (32 bytes)")
+    try:
+        bytes.fromhex(text)
+    except ValueError:
+        raise ValueError(f"{field} must be hex")
+    return text
+
+
+def _build_args(function_name, source, args):
+    """Map JSON args -> (SCVal list, authoriser). Authoriser must be `source`."""
+    a = args or {}
+    if function_name == "create_listing":
+        return [
+            arg_address(source),
+            arg_i128(_stroops(a.get("price_xlm"))),
+            arg_u32(int(a["quantity"])),
+            arg_string(str(a["metadata_uri"])[:256]),
+            arg_bytes32_hex(_require_hex64(a.get("metadata_hash"), "metadata_hash")),
+            arg_option_address(
+                _require_address(a["logistics_partner"], "logistics_partner")
+                if a.get("logistics_partner")
+                else None
+            ),
+            arg_i128(_stroops(a.get("logistics_fee_xlm", "0") or "0", allow_zero=True)),
+        ], source
+    if function_name == "purchase":
+        days = int(a.get("deadline_days", 7))
+        if not 1 <= days <= 90:
+            raise ValueError("deadline_days must be between 1 and 90")
+        return [
+            arg_address(source),
+            arg_u32(int(a["listing_id"])),
+            arg_u64(int(time.time()) + days * 86_400),
+            arg_i128(_stroops(a.get("max_price_xlm"))),
+            arg_bytes32_hex(
+                _require_hex64(a.get("expected_metadata_hash"), "expected_metadata_hash")
+            ),
+        ], source
+    if function_name in ("confirm_receipt", "mark_delivered", "release", "refund_after_deadline"):
+        return [arg_address(source), arg_u32(int(a["escrow_id"]))], source
+    if function_name == "attest_carrier":
+        status = str(a.get("status", "DELIVERED"))
+        if status not in ("DELIVERED", "IN_TRANSIT", "LOST", "RETURNED"):
+            raise ValueError("invalid carrier status")
+        return [
+            arg_address(source),
+            arg_u32(int(a["escrow_id"])),
+            arg_string(str(a["tracking_number"])[:128]),
+            arg_string(status),
+        ], source
+    if function_name == "attest_evidence":
+        return [
+            arg_address(source),
+            arg_u32(int(a["escrow_id"])),
+            arg_bytes32_hex(_require_hex64(a.get("evidence_hash"), "evidence_hash")),
+        ], source
+    if function_name == "withdraw_credits":
+        return [arg_address(source)], source
+    raise ValueError(f"function not allowed from the web UI: {function_name}")
+
+
+def prepare_api(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+    try:
+        body = json.loads(request.body or b"{}")
+    except (ValueError, TypeError):
+        return JsonResponse({"error": "invalid JSON body"}, status=400)
+    source = str(body.get("source") or "")
+    function_name = str(body.get("function") or "")
+    if not is_valid_stellar_address(source):
+        return JsonResponse({"error": "source must be a valid Stellar address"}, status=400)
+    try:
+        sc_args, authoriser = _build_args(function_name, source, body.get("args") or {})
+        if authoriser != source:
+            return JsonResponse(
+                {"error": "authoriser must equal the transaction source"}, status=400
+            )
+        xdr = prepare_invoke(source, function_name, sc_args, config=get_config())
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except Exception as exc:
+        return JsonResponse({"error": f"{type(exc).__name__}: {exc}"}, status=502)
+    return JsonResponse({"xdr": xdr, "function": function_name})
+
+
+def submit_api(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+    try:
+        body = json.loads(request.body or b"{}")
+    except (ValueError, TypeError):
+        return JsonResponse({"error": "invalid JSON body"}, status=400)
+    signed_xdr = str(body.get("signed_xdr") or "")
+    if not signed_xdr:
+        return JsonResponse({"error": "signed_xdr is required"}, status=400)
+    try:
+        result = submit_signed(signed_xdr, config=get_config())
+    except Exception as exc:
+        return JsonResponse({"error": f"{type(exc).__name__}: {exc}"}, status=502)
+    return JsonResponse(result)
+
+
+def tx_status_api(request, tx_hash):
+    try:
+        return JsonResponse(rpc_transaction_status(tx_hash, config=get_config()))
+    except Exception as exc:
+        return JsonResponse(
+            {"error": f"{type(exc).__name__}: {exc}", "status": "NOT_FOUND"}, status=502
+        )

@@ -30,9 +30,13 @@ to trust. Sweeft secures all three legs on-chain:
   confirmed → release. Seller credited and withdrew **8,820,000** stroops
   (9,000,000 goods − 2% fee); carrier credited **1,000,000** for proven
   delivery. Contract tests: `7 passed` (`cargo test`).
-- **Django:** Stellar health, event-projection, and escrow-read endpoints
+- **Django:** a Freighter-powered marketplace UI (home with live
+  listings/escrows, sell form, listing purchase, escrow actions:
+  confirm/attest/release/refund/withdraw) on top of Stellar health,
+  event-projection, and escrow-read endpoints
   (`/stellar/health/`, `/stellar/projection/`, `/stellar/escrow/<id>/`)
   plus `manage.py sync_stellar`, all backed by live Soroban RPC reads.
+  The server prepares unsigned XDR; the user's Freighter wallet signs.
 - Testnet only. Testnet XLM has no value.
 
 ## Quick start
@@ -67,6 +71,10 @@ Then try:
 
 | Endpoint | What it shows |
 |---|---|
+| `/` | Marketplace home: live listings + escrows from contract events |
+| `/sell/` | Create a listing (Freighter-signed) |
+| `/listings/<id>/` | Listing detail + buy (funds escrow atomically) |
+| `/escrows/<id>/` | Escrow detail + actions (confirm, attest, release, refund, withdraw) |
 | `GET /stellar/health/` | Network, RPC liveness, deployed contract ids |
 | `GET /stellar/projection/?start_ledger=<n>` | Listings/escrows folded from contract events since ledger `<n>` |
 | `GET /stellar/escrow/0/` | Live simulated `get_escrow(0)` read (needs `STELLAR_READ_SOURCE_ADDRESS`) |
@@ -115,7 +123,9 @@ operations, and known limitations — in
 | `contracts/soroban/sweeft-core/` | SweeftCore Soroban contract (Rust) + tests |
 | `contracts/soroban/` | Cargo workspace (`stellar contract build` entry point) |
 | `integrations/stellar/` | Soroban RPC client, event indexer, XDR transaction builder |
-| `apps/stellar/` | Django endpoints + `sync_stellar` command |
+| `apps/stellar/` | Django pages + endpoints + `sync_stellar` command |
+| `templates/stellar/` | Marketplace UI templates (home, sell, listing, escrow) |
+| `static/js/sweeft-actions.js` | Connect → prepare → sign → submit → poll flow |
 | `static/js/stellar-wallet.js` | Freighter connect/sign helper |
 | `scripts/deploy_soroban_testnet.sh` | Build + deploy + init to testnet |
 | `docs/ARCHITECTURE.md` | Architecture, deployment, operations |

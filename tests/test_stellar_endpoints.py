@@ -1,9 +1,12 @@
-"""Stellar endpoint + arg-encoding tests (RPC mocked; no network/DB)."""
+"""Stellar endpoint + UI + arg-encoding tests (RPC mocked; no network/DB)."""
 
+import json
 import os
 from unittest import mock
 
 from django.test import Client, SimpleTestCase
+
+SELLER = "GDX3MRH4MGHTF4STPP7K5LPQFK4WSVTDBRD7TBRL6WQLTUPFTEEVJTED"
 
 
 class StellarHealthTests(SimpleTestCase):
@@ -64,6 +67,75 @@ class StellarEscrowReadTests(SimpleTestCase):
             resp = Client().get("/stellar/escrow/0/")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["escrow"]["status"], "Completed")
+
+
+class UiPageTests(SimpleTestCase):
+    def test_home_renders_empty_state(self):
+        with mock.patch(
+            "apps.stellar.views.rpc_health",
+            return_value={"status": "healthy", "latest_ledger": 100, "oldest_ledger": 1},
+        ), mock.patch("apps.stellar.views.rpc_contract_events_paginated", return_value=[]):
+            resp = Client().get("/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "No listings yet")
+        self.assertContains(resp, "Connect Freighter")
+
+    def test_sell_page_renders_form(self):
+        resp = Client().get("/sell/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'id="sell-form"')
+
+    def test_listing_without_read_source_shows_setup_error(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("STELLAR_READ_SOURCE_ADDRESS", None)
+            resp = Client().get("/listings/0/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "STELLAR_READ_SOURCE_ADDRESS is not set")
+
+
+class PrepareSubmitApiTests(SimpleTestCase):
+    def _post_prepare(self, payload):
+        return Client().post(
+            "/api/stellar/prepare/", data=json.dumps(payload), content_type="application/json"
+        )
+
+    def test_prepare_rejects_disallowed_function(self):
+        resp = self._post_prepare({"source": SELLER, "function": "init", "args": {}})
+        self.assertEqual(resp.status_code, 400)
+
+    def test_prepare_withdraw_credits(self):
+        with mock.patch("apps.stellar.views.prepare_invoke", return_value="AAAA-BBBB"):
+            resp = self._post_prepare(
+                {"source": SELLER, "function": "withdraw_credits", "args": {}}
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["xdr"], "AAAA-BBBB")
+
+    def test_prepare_rejects_bad_amounts(self):
+        resp = self._post_prepare({
+            "source": SELLER,
+            "function": "create_listing",
+            "args": {
+                "price_xlm": "0",
+                "quantity": 1,
+                "metadata_uri": "x",
+                "metadata_hash": "00" * 32,
+            },
+        })
+        self.assertEqual(resp.status_code, 400)
+
+    def test_submit_returns_hash(self):
+        with mock.patch(
+            "apps.stellar.views.submit_signed",
+            return_value={"hash": "abc123", "status": "PENDING", "error_result_xdr": None},
+        ):
+            resp = Client().post(
+                "/api/stellar/submit/",
+                data=json.dumps({"signed_xdr": "AAAA"}),
+                content_type="application/json",
+            )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["hash"], "abc123")
 
 
 class ArgEncodingTests(SimpleTestCase):

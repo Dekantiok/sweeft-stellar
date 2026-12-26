@@ -108,6 +108,65 @@ def rpc_account_exists(address: str, config: StellarConfig | None = None) -> boo
         return False
 
 
+def rpc_transaction_status(tx_hash: str, config: StellarConfig | None = None) -> dict:
+    """Poll a submitted transaction: {status, ledger}. NOT_FOUND while pending/unknown."""
+    try:
+        resp = _server(config).get_transaction(tx_hash)
+    except Exception:
+        return {"status": "NOT_FOUND", "ledger": None}
+    status = getattr(resp, "status", None)
+    status = getattr(status, "value", status)
+    return {"status": str(status).upper(), "ledger": getattr(resp, "ledger", None)}
+
+
+def rpc_contract_events_paginated(
+    start_ledger: int,
+    contract_id: str | None = None,
+    page_limit: int = 200,
+    max_pages: int = 200,
+    config: StellarConfig | None = None,
+) -> list:
+    """All events since `start_ledger`, following RPC cursors.
+
+    A single get_events call only scans a bounded ledger window, so a
+    start ledger far behind the latest returns nothing without paging.
+    """
+    from stellar_sdk.soroban_rpc import EventFilter, EventFilterType
+
+    cfg = config or get_config()
+    contract_id = contract_id or cfg.sweeft_core_contract_id
+    if not contract_id:
+        raise ValueError("SWEEFT_STELLAR_CORE_CONTRACT_ID is not set (deploy first)")
+    filters = [EventFilter(type=EventFilterType.CONTRACT, contract_ids=[contract_id])]
+    server = _server(cfg)
+    events: list = []
+    cursor = None
+    for _ in range(max_pages):
+        resp = server.get_events(
+            start_ledger=start_ledger if cursor is None else None,
+            filters=filters,
+            cursor=cursor,
+            limit=page_limit,
+        )
+        batch = list(resp.events or [])
+        events.extend(batch)
+        new_cursor = getattr(resp, "cursor", None)
+        if not new_cursor or new_cursor == cursor:
+            break
+        cursor = new_cursor
+        # Sparse contracts return empty pages while the cursor still
+        # advances (~10k ledgers/page); keep paging until caught up.
+        # Cursor format: "<ledger<<32 | index>-<something>".
+        try:
+            cursor_ledger = int(str(new_cursor).split("-")[0]) >> 32
+        except (ValueError, IndexError):
+            cursor_ledger = 0
+        latest = int(getattr(resp, "latest_ledger", 0) or 0)
+        if latest and cursor_ledger >= latest:
+            break
+    return events
+
+
 def rpc_contract_events(
     start_ledger: int,
     contract_id: str | None = None,

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Sweeft — secure commerce on Stellar{% endblock %}
+{% block content %}
+<section class="stack" style="gap:18px;margin-bottom:28px">
+  <h1 class="text-3xl font-bold leading-[1.1]">The whole deal, secured on-chain.</h1>
+  <p class="text-muted" style="max-width:760px;line-height:1.6">
+    Sweeft secures where you buy/sell (on-chain listings with pinned terms), how you
+    pay/get paid (escrow released only with the buyer's wallet authorisation), and how
+    items move (carrier and verifier proof of delivery). Connect Freighter to trade.
+  </p>
+  <div class="row-gap">
+    <button type="button" class="btn" data-connect>Connect Freighter</button>
+    <a class="btn btn-ghost" href="/sell/">Sell an item</a>
+  </div>
+  <p id="action-status" class="text-sm text-muted"></p>
+</section>
+
+{% if error %}
+  <div class="card" style="margin-bottom:20px"><p class="text-sm">Could not load chain data: <span class="mono">{{ error }}</span></p></div>
+{% endif %}
+
+<h2 class="text-xl font-semibold" style="margin-bottom:14px">Listings</h2>
+{% if listings %}
+<div class="grid-cards" style="margin-bottom:36px">
+  {% for l in listings %}
+  <a href="/listings/{{ l.id }}/" class="card" style="text-decoration:none;color:inherit;display:block">
+    <div class="flex items-center justify-between" style="margin-bottom:10px">
+      <span class="font-semibold">Listing #{{ l.id }}</span>
+      <span class="badge badge-{{ l.status|lower }}">{{ l.status }}</span>
+    </div>
+    <p class="text-2xl font-bold">{{ l.price_xlm }} <span class="text-muted text-sm">XLM</span></p>
+    <p class="text-sm text-muted" style="margin-top:8px">
+      Seller <span class="mono" title="{{ l.seller }}">{{ l.seller_short }}</span> ·
+      {{ l.quantity_remaining }} of {{ l.quantity }} left
+    </p>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty" style="margin-bottom:36px">No listings yet. <a href="/sell/">Be the first to sell.</a></div>
+{% endif %}
+
+<h2 class="text-xl font-semibold" style="margin-bottom:14px">Escrows</h2>
+{% if escrows %}
+<div class="grid-cards">
+  {% for e in escrows %}
+  <a href="/escrows/{{ e.id }}/" class="card" style="text-decoration:none;color:inherit;display:block">
+    <div class="flex items-center justify-between" style="margin-bottom:10px">
+      <span class="font-semibold">Escrow #{{ e.id }}</span>
+      <span class="badge badge-{{ e.status|lower }}">{{ e.status }}</span>
+    </div>
+    <p class="text-lg font-bold">{{ e.amount_xlm }} <span class="text-muted text-sm">XLM</span></p>
+    <p class="text-sm text-muted mono" style="margin-top:8px">{{ e.buyer_short }} → {{ e.seller_short }}</p>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty">No escrows yet — escrows appear here after a purchase.</div>
+{% endif %}
+{% endblock %}

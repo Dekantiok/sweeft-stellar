@@ -10,7 +10,7 @@ import json
 
 from django.core.management.base import BaseCommand, CommandError
 
-from integrations.stellar.client import rpc_contract_events
+from integrations.stellar.client import rpc_contract_events_paginated
 from integrations.stellar.indexer import project_events
 
 
@@ -23,8 +23,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         try:
-            events = rpc_contract_events(
-                start_ledger=options["start_ledger"], limit=options["limit"]
+            events = rpc_contract_events_paginated(
+                start_ledger=options["start_ledger"], page_limit=options["limit"]
             )
         except ValueError as exc:
             raise CommandError(str(exc)) from exc

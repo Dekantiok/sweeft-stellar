@@ -72,11 +72,23 @@ persistent storage with TTL bumps on write.
 - `apps/stellar` — `GET /stellar/health/`, `GET /stellar/projection/`,
   `GET /stellar/escrow/<id>/`, and `manage.py sync_stellar`.
   Projections are computed from RPC events on demand (not yet persisted
-  to models).
+  to models). Event fetching paginates RPC cursors
+  (`rpc_contract_events_paginated`): a single `get_events` call only
+  scans a bounded window and returns empty pages for sparse contracts
+  while the cursor advances, so the loop walks until the cursor reaches
+  the latest ledger.
+- **UI** (`templates/stellar/`, `static/js/sweeft-actions.js`) —
+  `/` (live listings/escrows), `/sell/`, `/listings/<id>/` (buy),
+  `/escrows/<id>/` (confirm/attest/release/refund/withdraw). Flow:
+  connect Freighter → `POST /api/stellar/prepare/` (whitelisted
+  functions, server-built SCVal args, authoriser must equal source) →
+  Freighter signs → `POST /api/stellar/submit/` →
+  `GET /api/stellar/tx/<hash>/` polling. Live detail reads use
+  `STELLAR_READ_SOURCE_ADDRESS` purely as a simulation source.
 - `static/js/stellar-wallet.js` — Freighter helper (`connect`,
   `signTransaction`). Users sign in their wallet; the server never holds
   user keys. Multi-authoriser calls (e.g. quote purchase) carry one auth
-  entry per authoriser in the prepared envelope.
+  entry per authoriser in the prepared envelope (not yet wired in the UI).
 
 ## Build & test
 
@@ -117,7 +129,8 @@ The script builds, deploys, initialises (owner/treasury = deployer,
 - Indexer projections are computed on demand, not persisted/scheduled yet.
 - Persistent-storage TTLs are bumped on write (10k ledgers ≈ 1.4 days at
   ~5s/ledger) — sufficient for the demo; production needs a renewal policy.
-- The Django side is API-first for now (health/projection/escrow reads);
-  the browser marketplace UI on top of Freighter signing is the next
-  build step (backend XDR helpers are ready in
-  `integrations/stellar/transactions.py`).
+- Home-page projection walks every RPC event page on each request
+  (~seconds when cold); persist/caching projections (models +
+  scheduled `sync_stellar`) is the next step. Quote purchases
+  (`purchase_with_quote`) are contract-supported but not yet in the UI
+  (they need seller + buyer co-signatures).

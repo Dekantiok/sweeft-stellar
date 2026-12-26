@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Sell — Sweeft{% endblock %}
+{% block content %}
+<h1 class="text-3xl font-bold" style="margin-bottom:8px">Sell an item</h1>
+<p class="text-muted" style="margin-bottom:24px;max-width:640px;line-height:1.6">
+  Creates an on-chain listing signed by your Freighter wallet. Price and metadata are
+  pinned on-chain; buyers can verify the metadata hash before purchasing.
+  Connect Freighter first.
+</p>
+
+{% if error %}<div class="card" style="margin-bottom:16px"><p class="text-sm mono">{{ error }}</p></div>{% endif %}
+
+<form id="sell-form" class="card" style="max-width:560px">
+  <div class="field">
+    <label class="label" for="f-title">Title</label>
+    <input class="input" id="f-title" type="text" placeholder="Oak desk organiser" required>
+  </div>
+  <div class="field">
+    <label class="label" for="f-uri">Metadata URI</label>
+    <input class="input" id="f-uri" type="text" placeholder="ipfs://… or https://…">
+    <p class="note" style="margin-top:6px">Leave empty to use the title as the metadata document. Its SHA-256 is pinned on-chain either way.</p>
+  </div>
+  <div class="field">
+    <label class="label" for="f-price">Price (XLM)</label>
+    <input class="input" id="f-price" type="number" step="0.0000001" min="0.0000001" placeholder="1.0" required>
+  </div>
+  <div class="field">
+    <label class="label" for="f-qty">Quantity</label>
+    <input class="input" id="f-qty" type="number" step="1" min="1" value="1" required>
+  </div>
+  <div class="field">
+    <label class="label" for="f-carrier">Logistics partner (optional Stellar address)</label>
+    <input class="input mono" id="f-carrier" type="text" placeholder="G…">
+  </div>
+  <div class="field">
+    <label class="label" for="f-carrier-fee">Logistics fee (XLM, optional)</label>
+    <input class="input" id="f-carrier-fee" type="number" step="0.0000001" min="0" placeholder="0">
+  </div>
+  <div class="actions">
+    <button type="submit" class="btn">Create listing</button>
+  </div>
+  <p id="action-status" class="text-sm text-muted" style="margin-top:14px"></p>
+</form>
+{% endblock %}

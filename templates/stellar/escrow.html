@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Escrow #{{ escrow_id }} — Sweeft{% endblock %}
+{% block content %}
+<p class="text-sm" style="margin-bottom:14px"><a href="/" class="nav-link">← Marketplace</a></p>
+
+{% if error %}
+  <div class="card"><p class="text-sm mono">{{ error }}</p></div>
+{% elif escrow %}
+<div class="grid-cards" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+  <section class="card">
+    <div class="flex items-center justify-between" style="margin-bottom:12px">
+      <h1 class="text-2xl font-bold">Escrow #{{ escrow_id }}</h1>
+      <span class="badge badge-{{ escrow.status|lower }}">{{ escrow.status }}</span>
+    </div>
+    <p class="text-3xl font-bold" style="margin-bottom:16px">{{ escrow.amount_xlm }} <span class="text-muted text-sm">XLM</span></p>
+    <dl class="stack" style="gap:8px">
+      <div class="line"><dt>Buyer</dt><dd class="mono" title="{{ escrow.buyer }}">{{ escrow.buyer_short }}</dd></div>
+      <div class="line"><dt>Seller</dt><dd class="mono" title="{{ escrow.seller }}">{{ escrow.seller_short }}</dd></div>
+      {% if escrow.logistics_partner %}
+      <div class="line"><dt>Logistics</dt><dd class="mono" title="{{ escrow.logistics_partner }}">{{ escrow.logistics_partner_short }} · {{ escrow.logistics_amount_xlm }} XLM</dd></div>
+      {% endif %}
+      <div class="line"><dt>Delivery deadline (unix)</dt><dd>{{ escrow.delivery_deadline }}</dd></div>
+      <div class="line"><dt>Seller marked delivered</dt><dd>{{ escrow.delivered|yesno:"yes,no" }}</dd></div>
+      <div class="line"><dt>Buyer confirmed receipt</dt><dd>{{ escrow.fulfilled_confirmed|yesno:"yes,no" }}</dd></div>
+      <div class="line"><dt>Carrier delivered (proof)</dt><dd>{{ escrow.carrier_delivered|yesno:"yes,no" }}</dd></div>
+      <div class="line"><dt>Verifier attested (proof)</dt><dd>{{ escrow.evidence_attested|yesno:"yes,no" }}</dd></div>
+      <div class="line"><dt>Fee snapshot</dt><dd>{{ escrow.fee_bps_snapshot }} bps</dd></div>
+    </dl>
+    {% if credits %}
+    <h3 class="font-semibold" style="margin:18px 0 8px">Withdrawable credits</h3>
+    <dl class="stack" style="gap:8px">
+      {% for label, c in credits.items %}
+      <div class="line"><dt>{{ label }}</dt><dd>{{ c.amount_xlm }} XLM</dd></div>
+      {% endfor %}
+    </dl>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2 class="text-xl font-semibold" style="margin-bottom:6px">Actions</h2>
+    <p class="note" style="margin-bottom:14px">
+      Buttons sign with the connected Freighter wallet. The contract checks the
+      signer matches the role (buyer / seller / carrier) — the wrong wallet is rejected.
+    </p>
+
+    {% if escrow.status == "Funded" %}
+    <div class="field">
+      <p class="label">Seller</p>
+      <button type="button" class="btn btn-sm action-btn" data-fn="mark_delivered" data-escrow-id="{{ escrow_id }}">Mark delivered</button>
+    </div>
+    <div class="field">
+      <p class="label">Carrier</p>
+      <div class="row-gap">
+        <input class="input" id="f-tracking" type="text" placeholder="Tracking number" style="max-width:220px">
+        <select class="input" id="f-carrier-status" style="max-width:170px">
+          <option value="DELIVERED">DELIVERED</option>
+          <option value="IN_TRANSIT">IN_TRANSIT</option>
+          <option value="LOST">LOST</option>
+          <option value="RETURNED">RETURNED</option>
+        </select>
+        <button type="button" class="btn btn-sm action-btn" data-fn="attest_carrier" data-escrow-id="{{ escrow_id }}">Attest delivery</button>
+      </div>
+    </div>
+    <div class="field">
+      <p class="label">Verifier</p>
+      <div class="row-gap">
+        <input class="input mono" id="f-evidence-hash" type="text" placeholder="Evidence SHA-256 (64 hex)" style="max-width:320px">
+        <button type="button" class="btn btn-sm action-btn" data-fn="attest_evidence" data-escrow-id="{{ escrow_id }}">Attest evidence</button>
+      </div>
+    </div>
+    <div class="field">
+      <p class="label">Buyer</p>
+      <div class="actions" style="margin-top:0">
+        <button type="button" class="btn btn-sm action-btn" data-fn="confirm_receipt" data-escrow-id="{{ escrow_id }}">Confirm receipt</button>
+        <button type="button" class="btn btn-sm action-btn" data-fn="release" data-escrow-id="{{ escrow_id }}" {% if not release_eligible %}disabled title="Not yet eligible: confirm receipt, or proof + deadline"{% endif %}>Release funds</button>
+        <button type="button" class="btn btn-sm action-btn" data-fn="refund_after_deadline" data-escrow-id="{{ escrow_id }}" {% if not refundable %}disabled title="Not refundable: deadline not reached or delivery proven"{% endif %}>Refund (after deadline)</button>
+      </div>
+    </div>
+    {% else %}
+    <p class="text-muted text-sm" style="margin-bottom:14px">This escrow is {{ escrow.status }} — lifecycle actions are closed.</p>
+    {% endif %}
+
+    <div class="field">
+      <p class="label">Credits</p>
+      <button type="button" class="btn btn-sm action-btn" data-fn="withdraw_credits">Withdraw my credits</button>
+    </div>
+    <p id="action-status" class="text-sm text-muted" style="margin-top:10px"></p>
+  </section>
+</div>
+{% endif %}
+{% endblock %}
