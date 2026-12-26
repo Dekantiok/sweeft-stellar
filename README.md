@@ -1,20 +1,22 @@
 # Sweeft
 
-> **Stellar conversion in progress (Soroban hackathon build).** This repo was
-> copied from `sweeft-qorechain` (QoreChain Diana, Solidity + ML-DSA-87) as
-> the reference implementation — the `baseline-qorechain-v11` tag preserves
-> that version. The on-chain layer is being rewritten in Soroban (Rust)
-> under [`contracts/soroban/`](contracts/soroban/), the Django app keeps its
-> marketplace UI on top of a new Stellar integration
-> (`integrations/stellar/`, Freighter wallet), and settlement moves to a
-> Stellar Asset Contract token. **Everything below the conversion banner in
-> this README still describes the legacy QoreChain v11 build** and is kept
-> as the migration reference — see
-> [`docs/STELLAR_CONVERSION.md`](docs/STELLAR_CONVERSION.md) for the
-> feature-by-feature mapping, what is already verified (7 Soroban tests
-> passing, wasm builds, live testnet RPC read paths), and what is not
-> ported yet. Do not quote the QoreChain testnet claims below for the
-> Stellar build.
+> **Stellar Soroban build — deployed on testnet.** This repo was copied from
+> `sweeft-qorechain` (QoreChain Diana, Solidity + ML-DSA-87) as the reference
+> implementation — the `baseline-qorechain-v11` tag preserves that version.
+> Sweeft Core (Soroban/Rust escrow + marketplace) is live at
+> `CAORKYNZNN7W7I7JW4U2IOMBCOAIFX7KT6XWO7CR6MFEJ65IKBWW4XNW` on Stellar
+> testnet, settling in native XLM (SAC
+> `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`), with a live
+> end-to-end run recorded (listing → purchase → carrier proof → release;
+> seller withdrew 8,820,000 stroops). Django serves Stellar health /
+> event-projection / escrow-read endpoints (`apps/stellar/`) backed by
+> `integrations/stellar/` (Soroban RPC + XDR building for Freighter signing).
+> **Everything below this banner still describes the legacy QoreChain v11
+> build** and is kept as migration reference — see
+> [`docs/STELLAR_CONVERSION.md`](docs/STELLAR_CONVERSION.md) for the mapping,
+> live evidence, and honest gaps (DAO/DisputeBoard descoped for the demo,
+> projections not yet persisted to models, QoreChain Django paths still in
+> tree). Do not quote the QoreChain claims below for the Stellar build.
 
 <p align="center">
   <a href="https://build.qorechain.io/p/sweeft"><img src="https://build.qorechain.io/badge/sweeft.svg" alt="Built on QoreChain"></a>

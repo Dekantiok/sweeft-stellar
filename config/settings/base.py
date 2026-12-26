@@ -29,6 +29,7 @@ SWEEFT_APPS = [
     "apps.notifications",
     "apps.blockchain",
     "apps.logistics",
+    "apps.stellar",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + SWEEFT_APPS

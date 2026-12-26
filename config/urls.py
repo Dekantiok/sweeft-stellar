@@ -29,6 +29,7 @@ urlpatterns = [
     path("", include("apps.ai.urls")),
     path("", include("apps.blockchain.urls")),
     path("", include("apps.logistics.urls")),
+    path("", include("apps.stellar.urls")),
 ]
 
 if settings.DEBUG:

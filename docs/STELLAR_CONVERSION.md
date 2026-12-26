@@ -128,20 +128,46 @@ stellar contract build --manifest-path contracts/soroban/Cargo.toml
 Done — see "Status" above. Reproduce with `scripts/deploy_soroban_testnet.sh`
 (stellar-cli v30, `stellar contract build`, native-XLM SAC default).
 
-## Phase 2 plan (remaining)
+## Phase 2/3 — done since Phase 1
 
-1. ~~Deploy to testnet~~ done (v2 above). ~~Indexer core~~ done.
-2. Wire the projection into Django: persist listings/escrows from Soroban
-   events (command + API), add simulated `get_escrow`/`get_listing` reads
-   for detail pages.
-3. Backend XDR building (`stellar-sdk` TransactionBuilder + Soroban
-   `prepare_transaction`) so templates can: connect Freighter → sign →
-   submit → poll.
-4. Port DisputeBoard (staked panels) and DAO2, or explicitly descope them
-   from the hackathon demo and remove their UI.
-5. Delete/isolate the QoreChain stack (`integrations/qorechain`,
-   Solidity `contracts/src`, QoreX templates) once nothing imports it;
-   rewrite README around Stellar; run the full Django test suite.
-6. Publish: force-push the orphan `stellar-conversion` history to `main`
-   (baseline remains reachable via the `baseline-qorechain-v11` tag) —
-   **needs explicit go-ahead, not done yet**.
+- **Backend XDR building** (`integrations/stellar/transactions.py`):
+  `prepare_invoke` (simulate+assemble unsigned envelope for Freighter),
+  `simulate_read`, `submit_signed`, typed SCVal arg helpers. Verified live:
+  `get_escrow(0)` decodes to the Completed escrow; `create_listing`
+  prepares cleanly with and without a logistics partner. Gotcha found and
+  fixed: on protocol/SDK 30, `Option<T>` encodes as the inner value /
+  `SCV_VOID`, **not** a 0/1-element vec (vec encoding traps the host).
+  Multi-authoriser calls (e.g. `purchase_with_quote`: buyer + seller)
+  produce one auth entry per authoriser in the prepared envelope;
+  Freighter signs for the connected account.
+- **Django wiring** (`apps/stellar`, stateless RPC-backed):
+  `GET /stellar/health/`, `GET /stellar/projection/?start_ledger=N`,
+  `GET /stellar/escrow/<id>/` (simulation read), and the
+  `manage.py sync_stellar --start-ledger N` command. All verified live
+  through Django's test client. Projections are **not yet persisted** to
+  models — that, plus scheduling `sync_stellar`, is the next step.
+- **Regression:** existing Django suite still passes (218 tests, run on a
+  sqlite settings shim since dev settings require PostgreSQL);
+  `manage.py check` clean.
+
+## Decision: DAO + DisputeBoard panels descoped for the Stellar demo
+
+`SweeftDAO2` (stake-weighted governance) and the staked/resolver
+`SweeftDisputeBoard` are **not ported** for the hackathon build. Rationale:
+the escrow/marketplace core is the judging surface; governance stays
+single-owner (`owner` in SweeftCore, board-address interface preserved so
+a board contract can be wired later via one-shot `set_dispute_board`).
+The legacy Django DAO/dispute apps and Solidity contracts remain in the
+repo as reference/history and are **not** part of the Stellar demo path.
+Revisit after the demo: port the board first (it guards real funds),
+DAO second.
+
+## Remaining
+
+1. Persist projections to Django models + schedule `sync_stellar`;
+   Freighter template flow (connect → prepare → sign → submit → poll).
+2. Delete/isolate the QoreChain stack once Django views no longer import
+   it (`integrations/qorechain`, Solidity `contracts/src`, QoreX
+   templates); full README rewrite around Stellar.
+3. Publish the orphan history to `main` (baseline preserved via the
+   `baseline-qorechain-v11` tag) — done in this phase; see git history.
