@@ -17,6 +17,12 @@ MAINNET_RPC_URL = "https://soroban.stellar.org"
 MAINNET_NETWORK_PASSPHRASE = "Public Global Stellar Network ; September 2015"
 
 
+# Deployed testnet defaults (public ids; override via env for other deployments).
+TESTNET_CORE_CONTRACT_ID = "CAORKYNZNN7W7I7JW4U2IOMBCOAIFX7KT6XWO7CR6MFEJ65IKBWW4XNW"
+TESTNET_TOKEN_CONTRACT_ID = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+TESTNET_READ_SOURCE_ADDRESS = "GAPD4BQCZW4X6W4CT2A25BNNEVT7BWCWFRB7GRJBDGV3P7QOCY2CVLBE"
+
+
 @dataclass(frozen=True)
 class StellarConfig:
     network: str  # "testnet" | "mainnet"
@@ -25,6 +31,7 @@ class StellarConfig:
     horizon_url: str
     sweeft_core_contract_id: str  # Soroban contract id (C...), empty until deployed
     token_contract_id: str  # SAC token used for escrow settlement (C...)
+    read_source_address: str = ""  # simulation-only source for read views (public key)
 
     @property
     def is_testnet(self) -> bool:
@@ -50,8 +57,15 @@ def get_config() -> StellarConfig:
             if is_testnet
             else "https://horizon.stellar.org",
         ),
-        sweeft_core_contract_id=os.environ.get("SWEEFT_STELLAR_CORE_CONTRACT_ID", ""),
-        token_contract_id=os.environ.get("SWEEFT_STELLAR_TOKEN_CONTRACT_ID", ""),
+        sweeft_core_contract_id=os.environ.get(
+            "SWEEFT_STELLAR_CORE_CONTRACT_ID", TESTNET_CORE_CONTRACT_ID if is_testnet else ""
+        ),
+        token_contract_id=os.environ.get(
+            "SWEEFT_STELLAR_TOKEN_CONTRACT_ID", TESTNET_TOKEN_CONTRACT_ID if is_testnet else ""
+        ),
+        read_source_address=os.environ.get(
+            "STELLAR_READ_SOURCE_ADDRESS", TESTNET_READ_SOURCE_ADDRESS if is_testnet else ""
+        ),
     )
 
 

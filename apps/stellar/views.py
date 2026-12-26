@@ -94,7 +94,7 @@ def projection(request):
 def escrow_detail(request, escrow_id):
     from integrations.stellar.transactions import arg_u32, simulate_read
 
-    source = os.environ.get("STELLAR_READ_SOURCE_ADDRESS", "")
+    source = _read_source()
     if not source:
         return JsonResponse(
             {
@@ -152,7 +152,7 @@ def _fmt_xlm(stroops) -> str:
 
 
 def _read_source() -> str:
-    return os.environ.get("STELLAR_READ_SOURCE_ADDRESS", "")
+    return get_config().read_source_address or os.environ.get("STELLAR_READ_SOURCE_ADDRESS", "")
 
 
 def _default_start_ledger(cfg) -> int:

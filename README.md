@@ -19,6 +19,11 @@ to trust. Sweeft secures all three legs on-chain:
   only proof blocks the buyer's refund path. The seller's mere "shipped"
   claim never does.
 
+**Who it's for:** online sellers and buyers (and the carriers/verifiers who
+serve them) who want marketplace payment protection without a platform
+custodying funds — e.g. independent sellers, digital-goods and physical-goods
+merchants settling in XLM or any SAC token (stablecoins included).
+
 ## Status: live on Stellar testnet
 
 - **Contract:** `SweeftCore` —
@@ -40,6 +45,36 @@ to trust. Sweeft secures all three legs on-chain:
   Seller-signed quote purchases are live too (verified on testnet:
   0.5 XLM quote settled into escrow against a 1 XLM ask).
 - Testnet only. Testnet XLM has no value.
+
+### Verified transactions (check them on the explorer)
+
+| What | Transaction |
+|---|---|
+| Full escrow lifecycle → release (seller withdrew 8,820,000 stroops) | [`df281136…`](https://lab.stellar.org/r/testnet/tx/df281136f725a30863e83825025acdbb9751607a1146b77d470cccc25a544de9) (ledger 6452117) |
+| Entry-signed listing creation on the live contract | [`bc81bcb8…`](https://lab.stellar.org/r/testnet/tx/bc81bcb87dfadfe89d55d74b7db01a6e803419820e845212d2e854a629901638) (ledger 6454006) |
+| Seller-quote purchase settled (0.5 XLM vs 1 XLM ask, escrow funded) | [`d03d418c…`](https://lab.stellar.org/r/testnet/tx/d03d418cebf6b32f8b2949d1d1d8094013eb74a20be1fd3bfcb2e85bc6ad10b8) (ledger 6454031) |
+
+## How to run
+
+One command — no PostgreSQL, no secrets, no `.env` editing (deployed
+testnet ids are defaults in code; override via env if you redeploy):
+
+```bash
+./scripts/demo.sh
+```
+
+This creates `.venv`, installs requirements, migrates a local SQLite DB,
+syncs Soroban events, and serves the demo. Then open
+**http://127.0.0.1:8000**, install/connect [Freighter](https://freighter.app/)
+(set it to **Stellar Testnet**, fund it from the testnet faucet if needed)
+and trade: sell an item, buy a listing, then confirm/attest/release from
+the escrow page. Judges: the on-chain flows above were verified with
+headless wallet keys exercising the identical prepare/sign/submit code
+paths the browser uses; the one untested-in-CI step is Freighter's
+in-browser signing prompt itself.
+
+Manual / production variant: see Quick start below (PostgreSQL via
+`config/settings/development.py`, or `config.settings.production`).
 
 ## Quick start
 
@@ -80,7 +115,7 @@ Then try:
 | `/escrows/<id>/` | Escrow detail + actions (confirm, attest, release, refund, withdraw) |
 | `GET /stellar/health/` | Network, RPC liveness, deployed contract ids |
 | `GET /stellar/projection/?start_ledger=<n>` | Listings/escrows folded from contract events since ledger `<n>` |
-| `GET /stellar/escrow/0/` | Live simulated `get_escrow(0)` read (needs `STELLAR_READ_SOURCE_ADDRESS`) |
+| `GET /stellar/escrow/0/` | Live simulated `get_escrow(0)` read (simulation source defaults to the deployer testnet account) |
 
 Users interact with the contract from **Freighter**:
 `static/js/stellar-wallet.js` connects and signs prepared envelopes built
@@ -130,6 +165,7 @@ operations, and known limitations — in
 | `templates/stellar/` | Marketplace UI templates (home, sell, listing, escrow) |
 | `static/js/sweeft-actions.js` | Connect → prepare → sign → submit → poll flow |
 | `static/js/stellar-wallet.js` | Freighter connect/sign helper |
+| `scripts/demo.sh` | One-command local demo (SQLite, migrate + sync + serve) |
 | `scripts/deploy_soroban_testnet.sh` | Build + deploy + init to testnet |
 | `docs/ARCHITECTURE.md` | Architecture, deployment, operations |
 
@@ -145,6 +181,22 @@ See [`.env.example`](.env.example). The Stellar-relevant variables:
 | `SWEEFT_STELLAR_CORE_CONTRACT_ID` | Deployed SweeftCore contract id |
 | `SWEEFT_STELLAR_TOKEN_CONTRACT_ID` | SAC token used for settlement |
 | `STELLAR_READ_SOURCE_ADDRESS` | Funded account used only as simulation source for read endpoints |
+
+## Status & limitations (honest list)
+
+- **Testnet demo.** Settlement token is the native-XLM SAC on testnet;
+  point `init` at any SAC (e.g. a stablecoin) for other setups.
+- **Browser signing** depends on Freighter signing Soroban auth entries +
+  the transaction (current Freighter does this); server-side prepare/
+  submit/poll and the identical headless signing path are test-covered.
+- **Governance/disputes:** single-owner admin plus a dispute-board
+  *address* interface (one-shot wiring). Full DAO/board contracts are
+  future work — see `docs/ARCHITECTURE.md`.
+- **Freshness:** DB projections update when `sync_stellar` runs
+  (the demo script runs it at startup; schedule it for a long-lived
+  instance). Until the first sync, pages fall back to live RPC reads.
+- **TTL:** persistent contract entries are bumped on write (10k ledgers
+  ≈ 1.4 days) — fine for the demo, needs a renewal policy in production.
 
 ## Licence
 

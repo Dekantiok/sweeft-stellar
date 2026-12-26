@@ -47,8 +47,7 @@ class StellarProjectionTests(SimpleTestCase):
 
 class StellarEscrowReadTests(SimpleTestCase):
     def test_escrow_detail_requires_source_address(self):
-        with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("STELLAR_READ_SOURCE_ADDRESS", None)
+        with mock.patch("apps.stellar.views._read_source", return_value=""):
             resp = Client().get("/stellar/escrow/0/")
         self.assertEqual(resp.status_code, 400)
 
@@ -58,10 +57,7 @@ class StellarEscrowReadTests(SimpleTestCase):
             "amount": 10000000,
             "buyer": "GAYA64S7WRLQVV7VNMKGFYQFSVTCNNDPODSTTKIHLKHKN7P2HA2MMI54",
         }
-        with mock.patch.dict(
-            os.environ,
-            {"STELLAR_READ_SOURCE_ADDRESS": "GDX3MRH4MGHTF4STPP7K5LPQFK4WSVTDBRD7TBRL6WQLTUPFTEEVJTED"},
-        ), mock.patch(
+        with mock.patch("apps.stellar.views._read_source", return_value=SELLER), mock.patch(
             "integrations.stellar.transactions.simulate_read", return_value=fake
         ):
             resp = Client().get("/stellar/escrow/0/")
@@ -88,8 +84,7 @@ class UiPageTests(TestCase):
         self.assertContains(resp, 'id="sell-form"')
 
     def test_listing_without_read_source_shows_setup_error(self):
-        with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("STELLAR_READ_SOURCE_ADDRESS", None)
+        with mock.patch("apps.stellar.views._read_source", return_value=""):
             resp = Client().get("/listings/0/")
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "STELLAR_READ_SOURCE_ADDRESS is not set")
