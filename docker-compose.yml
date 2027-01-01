@@ -1,0 +1,46 @@
+# Production deployment (Dokploy / Docker Compose + Traefik).
+#
+# Copy env vars from .env.production.example into your platform dashboard
+# (or a local .env.production on the server). Traefik labels assume a
+# public domain routed to this host with a Let's Encrypt resolver named
+# "letsencrypt" (Dokploy default); adjust DOMAIN to your domain.
+services:
+  sweeft:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: sweeft-stellar:latest
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      DJANGO_DB_ENGINE: sqlite
+      DJANGO_DB_PATH: /app/data/db.sqlite3
+      DJANGO_ALLOWED_HOSTS: ${DOMAIN:?set DOMAIN}
+      DJANGO_CSRF_TRUSTED_ORIGINS: https://${DOMAIN:?set DOMAIN}
+    volumes:
+      - sweeft-data:/app/data
+    networks:
+      - dokploy-network
+      - default
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.sweeft-web.rule=Host(`${DOMAIN:?set DOMAIN}`)
+      - traefik.http.routers.sweeft-web.entrypoints=web
+      - traefik.http.routers.sweeft-web.middlewares=redirect-to-https@file
+      - traefik.http.routers.sweeft-web.service=sweeft-web
+      - traefik.http.services.sweeft-web.loadbalancer.server.port=8000
+      - traefik.http.routers.sweeft-websecure.rule=Host(`${DOMAIN:?set DOMAIN}`)
+      - traefik.http.routers.sweeft-websecure.entrypoints=websecure
+      - traefik.http.routers.sweeft-websecure.service=sweeft-websecure
+      - traefik.http.routers.sweeft-websecure.tls.certresolver=letsencrypt
+      - traefik.http.services.sweeft-websecure.loadbalancer.server.port=8000
+
+networks:
+  dokploy-network:
+    external: true
+
+volumes:
+  sweeft-data:

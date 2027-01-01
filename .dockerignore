@@ -1,0 +1,10 @@
+.git
+.venv
+__pycache__
+*.py[cod]
+db.sqlite3
+staticfiles
+contracts/soroban/target
+node_modules
+.env
+.env.production

@@ -41,7 +41,7 @@
 </footer>
 
 {% csrf_token %}
-<script>
+<script nonce="{{ csp_nonce }}">
   window.SWEEFT_NETWORK = "{{ network|default:'testnet' }}";
 </script>
 <script>window.SweeftLegacyFreighterApi = window.freighterApi || null;</script>

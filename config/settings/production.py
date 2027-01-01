@@ -95,7 +95,7 @@ CONTENT_SECURITY_POLICY = (
     "img-src 'self' data: blob:; "
     "style-src 'self' 'unsafe-inline'; "
     "script-src 'self' 'nonce-{nonce}'; "
-    "connect-src 'self' https://api-testnet.qore.host https://evm-testnet.qore.host; "
+    "connect-src 'self' https://soroban-testnet.stellar.org https://horizon-testnet.stellar.org https://soroban.stellar.org https://horizon.stellar.org; "
     "object-src 'none'; "
     "frame-ancestors 'none'; "
     "base-uri 'self'; "
