@@ -1,6 +1,6 @@
 /**
- * Sweeft UI actions: connect Freighter -> server prepares XDR -> Freighter
- * signs -> server submits -> poll Soroban RPC until final.
+ * Sweeft UI actions: connect Varial (formerly Freighter) -> server prepares XDR
+ * -> Varial signs -> server submits -> poll Soroban RPC until final.
  */
 (function () {
   "use strict";
@@ -24,7 +24,7 @@
     var label = document.getElementById("wallet-address");
     var btn = document.getElementById("wallet-btn");
     if (label) label.textContent = addr ? short(addr) : "";
-    if (btn) btn.textContent = addr ? "Wallet " + short(addr) : "Connect Freighter";
+    if (btn) btn.textContent = addr ? "Wallet " + short(addr) : "Connect Varial";
     if (document.getElementById("quote-panel") && typeof refreshQuotePanel === "function") {
       refreshQuotePanel();
     }
@@ -32,7 +32,7 @@
 
   async function connectWallet() {
     if (!window.SweeftStellar || !window.SweeftStellar.isInstalled()) {
-      throw new Error("Freighter is not installed. Install the Freighter wallet extension, then retry.");
+      throw new Error("Varial is not installed. Install the Varial wallet extension (formerly Freighter), reload, then retry.");
     }
     var result = await window.SweeftStellar.connect();
     localStorage.setItem(ADDRESS_KEY, result.address);
@@ -43,7 +43,7 @@
   async function ensureAddress() {
     var addr = storedAddress();
     if (addr) return addr;
-    setStatus("Connecting Freighter…");
+    setStatus("Connecting Varial…");
     return connectWallet();
   }
 
@@ -79,7 +79,7 @@
     var prepared = await postJSON("/api/stellar/prepare/", {
       source: source, function: fn, args: args,
     });
-    setStatus("Approve the transaction in Freighter…");
+    setStatus("Approve the transaction in Varial…");
     var signed = await window.SweeftStellar.signTransaction(
       prepared.xdr, window.SWEEFT_NETWORK || "testnet"
     );
@@ -221,7 +221,7 @@
         btn.textContent = "Sign quote as seller";
         btn.addEventListener("click", function () {
           guard((async function () {
-            setStatus("Signing quote " + q.id + " as seller — approve in Freighter…");
+            setStatus("Signing quote " + q.id + " as seller — approve in Varial…");
             var signed = await signPrepared(q.xdr);
             await postJSON("/api/stellar/quote-cosign/", { id: q.id, signed_xdr: signed });
             setStatus("Seller signature merged. Buyer can now submit.");
@@ -238,7 +238,7 @@
         sub.addEventListener("click", function () {
           guard((async function () {
             // Buyer tx-signs last, over the envelope carrying both entry signatures.
-            setStatus("Signing quote " + q.id + " for submission — approve in Freighter…");
+            setStatus("Signing quote " + q.id + " for submission — approve in Varial…");
             var signed = await signPrepared(q.xdr);
             var out = await postJSON("/api/stellar/quote-submit/", { id: q.id, signed_xdr: signed });
             setStatus("Submitted " + out.tx_hash + " — waiting for confirmation…");
@@ -274,7 +274,7 @@
             deadline_days: parseInt(val("quote-deadline-days") || "7", 10),
           },
         });
-        setStatus("Approve the quote in Freighter…");
+        setStatus("Approve the quote in Varial…");
         var signed = await window.SweeftStellar.signTransaction(
           prepared.xdr, window.SWEEFT_NETWORK || "testnet"
         );

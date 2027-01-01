@@ -27,7 +27,7 @@
       <a class="nav-link" href="/">Marketplace</a>
       <a class="nav-link" href="/sell/">Sell</a>
       <span id="wallet-address" class="text-muted text-sm"></span>
-      <button id="wallet-btn" type="button" class="btn btn-sm">Connect Freighter</button>
+      <button id="wallet-btn" type="button" class="btn btn-sm">Connect Varial</button>
     </nav>
   </div>
 </header>
@@ -44,6 +44,8 @@
 <script>
   window.SWEEFT_NETWORK = "{{ network|default:'testnet' }}";
 </script>
+<script>window.SweeftLegacyFreighterApi = window.freighterApi || null;</script>
+<script src="{% static 'js/vendor/varial-sdk.min.js' %}"></script>
 <script src="{% static 'js/stellar-wallet.js' %}"></script>
 <script src="{% static 'js/sweeft-actions.js' %}"></script>
 </body>

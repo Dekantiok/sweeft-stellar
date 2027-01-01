@@ -76,7 +76,7 @@ class UiPageTests(TestCase):
             resp = Client().get("/")
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "No listings yet")
-        self.assertContains(resp, "Connect Freighter")
+        self.assertContains(resp, "Connect Varial")
 
     def test_sell_page_renders_form(self):
         resp = Client().get("/sell/")
